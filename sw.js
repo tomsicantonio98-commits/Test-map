@@ -1,4 +1,4 @@
-const V = 'left-4f76edfa', M = 'map-d36cd2c811', F = ["./", "app.js", "icon-180.png", "icon-192.png", "icon-512.png", "index.html", "main.json", "manifest.webmanifest", "meta.json", "pack.json", "search.json", "state.json", "top.json", "towns.json", "voice-en.mp3", "voice-hr.mp3", "voice.json"];
+const V = 'left-293e4a9a', M = 'map-d36cd2c811', F = ["./", "app.js", "icon-180.png", "icon-192.png", "icon-512.png", "index.html", "main.json", "manifest.webmanifest", "meta.json", "pack.json", "search.json", "state.json", "top.json", "towns.json", "voice-en.mp3", "voice-hr.mp3", "voice.json"];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(F.map(u => new Request(u, { cache: 'no-cache' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n.startsWith('left-') && n !== V || n.startsWith('map-') && n !== M).map(n => caches.delete(n)))).then(() => self.clients.claim())));
 // pieces of the map are kept as soon as they have been used once

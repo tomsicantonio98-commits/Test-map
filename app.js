@@ -261,6 +261,8 @@ function finishOpp(R) {
   // only where it really runs next to me, against me and on my right: past a junction the same street may be fine to enter
   const beside = f => { const m = at(f, 0, f.L / 2); for (let i = 1; i < R.pts.length; i++) { const p = R.pts[i - 1], q = R.pts[i]; if (Math.abs(p.x - m.x) > 400 || Math.abs(p.y - m.y) > 400) continue; const X = q.x - p.x, Y = q.y - p.y, l = hyp(X, Y) || 1, a = ((m.x - p.x) * X + (m.y - p.y) * Y) / l, rt = ((m.x - p.x) * Y - (m.y - p.y) * X) / l; if (a > -4 && a < l + 4 && rt > 3 && rt < 50 && (X * m.dx + Y * m.dy) / l < -.7) return true; } return false; };
   const inn = new Map(); for (let k = 0; k < 3; k++) for (const e of [...R.opp]) for (const x of outE.get(e.b) || []) { const f = E[x >> 1]; if (f.one && !f.ring && !f.link && f.n === e.n && !R.ids.has(f.i) && !(x & 1) && !R.opp.has(f) && beside(f)) R.opp.add(f); }
+  // a road that runs my way is never red
+  for (const f of [...R.opp]) { const m = at(f, 0, f.L / 2); let bd = 50, v = 0; for (let i = 1; i < R.pts.length; i++) { const p = R.pts[i - 1], q = R.pts[i], X = q.x - p.x, Y = q.y - p.y, l = hyp(X, Y) || 1, t = Math.max(0, Math.min(1, ((m.x - p.x) * X + (m.y - p.y) * Y) / (l * l))), h = hyp(m.x - p.x - t * X, m.y - p.y - t * Y); if (h < bd) { bd = h; v = (X * m.dx + Y * m.dy) / l; } } if (v > .5) R.opp.delete(f); }
   const st = new Set(), en = new Set(); for (const e of R.opp) { st.add(e.a); en.add(e.b); } R.of = new Map(); for (const e of R.opp) R.of.set(e, [!en.has(e.a), !st.has(e.b)]);
 }
 // how tricky is this junction, and how do I get through it in three small steps
@@ -291,8 +293,14 @@ function which(R, n) {
   let v = 0; for (let x = 0; x < n; x++) { if (x && nn[x] !== nn[x - 1]) v = nn[x] > nn[x - 1] ? v > 0 && tg[x] === nn[x] - 1 ? v + nn[x] - nn[x - 1] : v : Math.min(v, nn[x] - 1); v = cut[x] ? 0 : v + Math.max(-.06, Math.min(.06, tg[x] - v)); o[x] = v; } return o;
 }
 function lanes(R) {
-  const n = Math.max(2, Math.ceil(R.L / STEP) + 1), me = [], op = [], LI = which(R, n);
-  for (let i = 0; i < n; i++) { const s = Math.min(R.L, i * STEP), q = onRoute(s, R), o = q.w / 2 - (Math.min(q.n - 1, LI[i]) + .5) * q.m / q.n, v = q.one ? 0 : q.m / 2; me.push([q.x - q.dy * o, q.y + q.dx * o]); op.push([q.x + q.dy * v, q.y - q.dx * v]); }
+  const n = Math.max(2, Math.ceil(R.L / STEP) + 1), me = [], op = [], off = [], LI = which(R, n);
+  for (let i = 0; i < n; i++) { const s = Math.min(R.L, i * STEP), q = onRoute(s, R), o = q.w / 2 - (Math.min(q.n - 1, LI[i]) + .5) * q.m / q.n, v = q.one ? 0 : q.m / 2; off.push(o); me.push([q.x - q.dy * o, q.y + q.dx * o]); op.push([q.x + q.dy * v, q.y - q.dx * v]); }
+  // where a ramp joins or leaves, its middle line runs into the middle of the big road: hold my own lane there instead
+  for (let j = 1; j < R.segs.length; j++) { const p = R.segs[j - 1], q = R.segs[j], N = endN(p.d); if (!p.e.one || !q.e.one || p.e.ring || q.e.ring) continue; const u = at(p.e, p.d & 1, p.e.L), w = at(q.e, q.d & 1, 0); if (u.dx * w.dx + u.dy * w.dy < .7) continue;
+    for (const f of new Set([...(outE.get(N) || []).map(x => E[x >> 1]), ...(inc.get(N) || [])])) { if (f === p.e || f === q.e || !f.one || f.ring) continue; const join = f.b === N; if (!join && f.a !== N || f.a === f.b) continue; const mine = join ? p : q, k = join ? 1 : 0, sg = join ? -1 : 1, d0 = at(f, k, 0); if ((d0.dx * u.dx + d0.dy * u.dy) * sg < .7) continue;
+      const far = Math.min(40, f.L, mine.e.L), a = at(f, k, far), b = at(mine.e, join ? 1 - (mine.d & 1) : mine.d & 1, far), side = ((b.y - a.y) * a.dx - (b.x - a.x) * a.dy) * sg; if (side < 1 && (join || side > -1)) continue;
+      const o = off[Math.max(0, Math.min(n - 1, Math.round((q.s0 - sg * 6) / STEP)))], D = Math.min(120, f.L, mine.s1 - mine.s0);
+      for (let t = 0; t <= D; t += STEP) { const i = Math.round((q.s0 + sg * t) / STEP); if (i < 1 || i >= n - 1) continue; const c = at(f, k, Math.abs(i * STEP - q.s0)), X = c.dx * sg, Y = c.dy * sg, l = (me[i][1] - c.y) * X - (me[i][0] - c.x) * Y; if (side > 0 ? l < o : l > o) me[i] = [c.x - Y * o, c.y + X * o]; } } }
   const soft = P => { for (let k = 0; k < 4; k++) { const Q = P.map(p => [p[0], p[1]]); for (let i = 1; i < P.length - 1; i++) { P[i][0] = (Q[i - 1][0] + Q[i][0] + Q[i + 1][0]) / 3; P[i][1] = (Q[i - 1][1] + Q[i][1] + Q[i + 1][1]) / 3; } } return P; };
   R.mid = soft(Array.from({ length: n }, (_, i) => { const q = onRoute(Math.min(R.L, i * STEP), R); return [q.x, q.y]; })); R.lane = soft(me); soft(op);
   // where I drive across the oncoming carriageway
@@ -305,7 +313,7 @@ function lanes(R) {
 // one-way streets that come towards you at each junction of the route
 function noEntry(R) {
   const out = [], done = new Set();
-  R.segs.slice(0, -1).forEach(z => { for (const e of inc.get(endN(z.d)) || []) if (!R.ids.has(e.i) && !done.has(e.i) && e.L > 6) { done.add(e.i); const l = Math.min(e.L, 60), p = []; for (let t = 0; t <= l; t += 3) { const q = at(e, 1, t); p.push([q.x, q.y]); } const m = at(e, 1, Math.min(e.L * .6, 15)); out.push({ s: z.s1, x: m.x, y: m.y, p, c: e.c, w: z.e.w, ew: e.w }); } });
+  R.segs.slice(0, -1).forEach(z => { const u = at(z.e, z.d & 1, z.e.L), u2 = onRoute(Math.max(0, z.s1 - 7), R), withMe = e => { if (e.ring) return false; const a = at(e, 1, 0), b = at(e, 1, Math.min(12, e.L)), l = hyp(a.x - b.x, a.y - b.y) || 1; return [u, u2].some(v => ((a.x - b.x) * v.dx + (a.y - b.y) * v.dy) / l > .5); }; for (const e of inc.get(endN(z.d)) || []) if (!R.ids.has(e.i) && !done.has(e.i) && e.L > 6 && !withMe(e)) { done.add(e.i); const l = Math.min(e.L, 60), p = []; for (let t = 0; t <= l; t += 3) { const q = at(e, 1, t); p.push([q.x, q.y]); } const m = at(e, 1, Math.min(e.L * .6, 15)); out.push({ s: z.s1, x: m.x, y: m.y, p, c: e.c, w: z.e.w, ew: e.w }); } });
   return out;
 }
 const nm = e => names[e.n];
@@ -573,10 +581,12 @@ function reds(z, vis, wd) {
 const corner = new Map();
 function corners(n) {
   const A = arms.get(n) || []; if (A.length < 2) return null; const P = new Path2D(), Q = new Path2D(); let c = 0, any = false, X, Y;
-  const D = A.map(([e, k]) => { const o = at(e, k, 0), q = at(e, k, Math.min(9, e.L * .7)), l = hyp(q.x - o.x, q.y - o.y) || 1; X = o.x; Y = o.y; c = Math.max(c, e.c < 7 ? e.c : 0); return { x: (q.x - o.x) / l, y: (q.y - o.y) / l, h: e.w / 2, L: e.L, t: Math.atan2(q.y - o.y, q.x - o.x) }; }).sort((a, b) => a.t - b.t);
+  const D = A.map(([e, k]) => { const o = at(e, k, 0), q = at(e, k, Math.min(9, e.L * .7)), l = hyp(q.x - o.x, q.y - o.y) || 1; X = o.x; Y = o.y; c = Math.max(c, e.c < 7 ? e.c : 0); return { e, k, x: (q.x - o.x) / l, y: (q.y - o.y) / l, h: e.w / 2, L: e.L, t: Math.atan2(q.y - o.y, q.x - o.x) }; }).sort((a, b) => a.t - b.t);
   D.forEach((u, i) => { const v = D[(i + 1) % D.length]; let a = v.t - u.t; if (a <= 0) a += 2 * PI; if (u === v || a < .3 || a > 2.75) return; const s = Math.sin(a), p = (v.h + u.h * Math.cos(a)) / s, q = (u.h + v.h * Math.cos(a)) / s, R = a < 1 ? 11 : 6.5; if (p < 0 || q < 0 || p + 1 > u.L || q + 1 > v.L || p > 32) return;
     const x = X + u.x * p - u.y * u.h, y = Y + u.y * p + u.x * u.h, ru = Math.min(R, u.L - p), rv = Math.min(R, v.L - q), bx = x + u.x * ru, by = y + u.y * ru, ex = x + v.x * rv, ey = y + v.y * rv, il = hyp(X - x, Y - y) || 1, ix = (X - x) / il * 1.6, iy = (Y - y) / il * 1.6; any = true;
     P.moveTo(bx, by); P.quadraticCurveTo(x, y, ex, ey); P.lineTo(ex - v.y * 1.2, ey + v.x * 1.2); P.lineTo(x + ix, y + iy); P.lineTo(bx + u.y * 1.2, by - u.x * 1.2); P.closePath(); Q.moveTo(bx, by); Q.quadraticCurveTo(x, y, ex, ey); });
+  // a wide road that goes on narrower: ease its edges in, no step
+  for (const u of D) for (const v of D) { const d = u.h - v.h; if (u === v || d < .6 || u.e.ring || v.e.ring || v.e.link && !u.e.link || u.x * v.x + u.y * v.y > -.9) continue; const T = Math.min(v.L * .9, Math.max(16, d * 8)); if (T < 8) continue; const l = [], z = []; for (let i = 0; i <= 10; i++) { const f = i / 10, c = at(v.e, v.k, T * f), h = v.h + d * (1 - f * f * (3 - 2 * f)); l.push([c.x - c.dy * h, c.y + c.dx * h]); z.push([c.x + c.dy * h, c.y - c.dx * h]); } any = true; for (const [K, pts] of [[Q, l], [Q, z], [P, [...l, ...z.reverse()]]]) { pts.forEach((q, i) => i ? K.lineTo(q[0], q[1]) : K.moveTo(q[0], q[1])); } P.closePath(); }
   return any ? { P, Q, big: c < 3 } : null;
 }
 function paint() {
