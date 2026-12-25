@@ -1,0 +1,1351 @@
+{
+// World units: metres, x east, y NORTH (flipped when drawing). Source units are 5e-6 degrees.
+const RAD = Math.PI / 180, RE = 111320 * Math.cos(28 * RAD), mer = a => Math.asinh(Math.tan(a * RAD)) / RAD, MY = mer(-28.27);
+let OX = 0, OY = 0, KR = 1; // where this session's zero lies, and true metres per map unit here (1 on the Gold Coast, 1.08 in Cairns)
+const $ = i => document.getElementById(i), cv = $('map'), G = cv.getContext('2d'), ov = $('over'), O = ov.getContext('2d'); let g = G;
+// the map canvas tilts in the drive; names, signs and markers sit upright on the canvas above it
+const W = [13, 11, 11, 9, 8, 7, 6, 5]; // schematic road width by class, metres
+const VDEF = [100, 70, 60, 60, 50, 50, 20, 20];
+const hyp = Math.hypot, PI = Math.PI;
+const wrap = a => { while (a > PI) a -= 2 * PI; while (a < -PI) a += 2 * PI; return a; };
+const norm = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+let E = [], names, sig, ban, ban3, suburbs, poi, inE, outE, grid = new Map(), idx = [];
+const APP = window.LEFT_APP === true; // the installed phone app: GPS on
+const EN = {"najbliži broj": "nearest number", "Adresa, ulica ili mjesto": "Address, street or place", "Kućni brojevi se nisu učitali. Provjeri internet.": "House numbers did not load. Check your internet.", "S lijeve strane": "On your left", "S desne strane": "On your right", "Vrati na mene": "Re-centre", "Okreni se kad je sigurno": "Turn around when it is safe", "Tražim novu rutu": "Finding a new route", "Čekaj zeleno. Pusti aute koji idu prema tebi.": "Wait for green. Let oncoming cars go first.", "Čekaj zeleno svjetlo.": "Wait for the green light.", "Uspori. Pusti aute zdesna.": "Slow down. Give way to cars from the right.", "Uspori. Čekaj da bude prazno.": "Slow down. Wait until it is clear.", "Uspori. Pusti aute koji idu prema tebi.": "Slow down. Let oncoming cars go first.", "Uđi ulijevo i vozi ukrug.": "Go in to the left and follow the circle.", "Okreni se udesno, u krug.": "Turn around to the right.", "Uđi u lijevu stranu ceste.": "Enter the left side of the road.", "Prijeđi ravno preko prve ceste.": "Go straight across the first road.", "Vozi do sredine, pa desno.": "Drive to the middle, then right.", "Skreni desno u drugu cestu.": "Turn right into the second road.", "Uđi u lijevu stranu ulice.": "Enter the left side of the street.", "Skreni lijevo, uz sam rub.": "Turn left, close to the kerb.", "Ostani na lijevoj strani.": "Stay on the left side.", "Stigao si": "You have arrived", "Parkiraj uz lijevi rub.": "Park along the left kerb.", "Propusti aute koji su već unutra.": "Give way to cars already in it.", "Prati znakove.": "Follow the signs.", "Uključi se u promet": "Merge into traffic", "Auti dolaze s tvoje desne strane.": "Cars come from your right.", "Ostani lijevo": "Stay left", "Od sada ti auti dolaze ususret.": "From here cars come towards you.", "Okreni se udesno": "Make a U-turn to the right", "Samo ako znak dopušta.": "Only if signs allow it.", "Skreni desno": "Turn right", "Skreni lijevo": "Turn left", "Propusti aute, pa uđi u dalji kolnik.": "Give way, then enter the far road.", "Propusti aute iz suprotnog smjera.": "Give way to oncoming cars.", "Uđi u bliži kolnik.": "Enter the near road.", "Drži se uz lijevi rub.": "Keep close to the left kerb.", "Najlakša i najbrža": "Easiest and fastest", "Najlakša": "Easiest", "Najbrža": "Fastest", "Preko ": "Via ", "Druga ruta": "Other route", "autocesta": "motorway", "prati znak": "follow the sign", "ako nema znaka": "if no sign", "Ograničenje nije poznato, prati znak": "Limit unknown, follow the sign", "Ograničenje ": "Speed limit ", "Krećemo": "Let’s go", "Ti si bijela strelica": "You are the white arrow", "Cilj": "Here", "Sada": "Now", "Drži se lijevo.": "Keep left.", "Uđi ulijevo.": "Go in to the left.", "Skreni pa ostani lijevo.": "Turn, then stay left.", "Ostani lijevo.": "Stay left.", "Vozi lijevom trakom.": "Drive in the left lane.", "Desna je samo za preticanje.": "The right lane is only for overtaking.", "Zatim: ": "Then: ", "Sredina ceste mora biti desno od tebe.": "The centre line must be on your right.", "Stigao si na odredište.": "You have arrived.", "Dodirni A ili B.": "Tap A or B.", "Autocesta. Kojom trakom voziš?": "Motorway. Which lane do you use?", "Kojom stranom voziš?": "Which side do you drive on?", "Kamo ulaziš u kružni tok?": "Which way into the roundabout?", "Lijevo": "Left", "Desno": "Right", "Skrećeš desno. Kamo ulaziš?": "Turning right. Where do you go in?", "Skrećeš lijevo. Kamo ulaziš?": "Turning left. Where do you go in?", "Dodirni odgovor.": "Tap your answer.", "Desna traka je samo za preticanje.": "The right lane is only for overtaking.", "Tamo je suprotni smjer. Uvijek uđi ulijevo.": "That is against traffic. Always go in to the left.", "Tamo je suprotni smjer. Sredina ceste mora biti desno od tebe.": "That is against traffic. The centre line must be on your right.", "Krivo. Vozi lijevom trakom.": "Wrong. Drive in the left lane.", "Krivo. Drži se lijevo.": "Wrong. Keep left.", "Točno!": "Correct!", "Točno. Drži se lijevo.": "Correct. Keep left.", "Točno. Vozi lijevom trakom. Desna je samo za preticanje.": "Correct. Drive in the left lane. The right lane is only for overtaking.", "Točno. ": "Correct. ", "Ruta je završena.": "Route finished.", "Vozi lijevom trakom. Desna je samo za preticanje.": "Drive in the left lane. The right lane is only for overtaking.", "Odaberi polazak": "Choose start", "Odaberi odredište": "Choose destination", "Odakle krećeš?": "Where do you start?", "Kamo ideš?": "Where to?", "Ideš do: ": "Going to: ", "Krećeš od: ": "Starting from: ", "Zadnji polazak": "Last start", "Odaberi na karti": "Choose on the map", "Dodirni svoju ulicu": "Tap your street", "Dodirni gdje krećeš": "Tap where you start", "Dodirni kamo ideš": "Tap where you are going", "Približi kartu ako ne vidiš svoju ulicu.": "Zoom in if you can’t see your street.", "Dio grada": "Suburb", "Mjesto": "Place", "Nisam našao. Provjeri ime ili odaberi mjesto na karti.": "Nothing found. Check the name or choose a place on the map.", "Vozi ravno": "Go straight", "Tražim najbolju rutu": "Finding the best route", "Karta se nije učitala. Provjeri internet i pokušaj ponovno.": "The map did not load. Check the internet and try again.", "Do ovog mjesta ne vodi cesta s kopna. Možda ide trajekt.": "No road from the mainland leads there. There may be a ferry.", "Sad dodirni točnu ulicu.": "Now tap the exact street.", "Zračna luka Brisbane (BNE)": "Brisbane Airport (BNE)", "Zračna luka Cairns (CNS)": "Cairns Airport (CNS)", "Zračna luka Sunshine Coast (MCY)": "Sunshine Coast Airport (MCY)", "Zračna luka Townsville (TSV)": "Townsville Airport (TSV)", "O aplikaciji": "About", "O aplikaciji i privatnost": "About and privacy", "Privatnost": "Privacy", "Sigurnost": "Safety", "Izvori": "Sources", "© OpenStreetMap contributors (ODbL) · Overture Maps Foundation · Glas: Kokoro, Supertonic": "© OpenStreetMap contributors (ODbL) · Overture Maps Foundation · Voice: Kokoro, Supertonic", "Tvoja lokacija ostaje na mobitelu. Aplikacija je nikome ne šalje, ne sprema tvoje vožnje, nema računa ni oglasa. Pamti samo zadnji polazak, postavke i tvoj pristanak.": "Your location stays on your phone. The app sends it to no one, does not store your drives, and has no accounts or ads. It only remembers your last start, your settings and your consent.", "Karta i ograničenja brzine mogu imati greške. Znakovi, policija i cesta uvijek vrijede više od aplikacije.": "The map and speed limits can have mistakes. Signs, police and the road always count more than the app.", "Tunel": "Tunnel", "Karta bez interneta": "Offline map", "Hitni brojevi": "Emergency numbers", "Uvjeti korištenja": "Terms of use", "SOS, hitni brojevi": "SOS, emergency numbers", "Hitna pomoć": "Emergency", "Nazovi 000": "Call 000", "Policija · Vatrogasci · Hitna": "Police · Fire · Ambulance", "Reci im gdje si": "Tell them where you are", "000 zovi kad je netko ozlijeđen ili u opasnosti. Poziv je besplatan. S mobitela radi i 112.": "Call 000 when someone is hurt or in danger. The call is free. On a mobile, 112 works too.", "Policija": "Police", "Nije hitno, npr. krađa ili manja nesreća": "Not urgent, like theft or a minor crash", "Poplava, oluja, srušeno stablo": "Flood, storm, fallen tree", "Trovanja i ugrizi": "Poisons and bites", "Savjet 24 sata": "Advice, 24 hours", "Medicinska sestra, 13 HEALTH": "Nurse, 13 HEALTH", "Zdravstveni savjet 24 sata": "Health advice, 24 hours", "Pomoć na cesti, RACQ": "Roadside help, RACQ", "Kvar auta. Treba članstvo ili plaćanje": "Breakdown. Membership or a fee applies", "Prevoditelj, TIS": "Interpreter, TIS", "Tvoj jezik preko telefona, 24 sata": "Your language by phone, 24 hours", "Prije nego kreneš": "Before you start", "LEFTWISE je pomoć, a ne vozač. Pročitaj i označi sve tri kućice.": "LEFTWISE is a guide, not the driver. Read and tick all three boxes.", "Ja vozim i ja sam odgovoran za svoju vožnju. Znakovi, policija i stvarna cesta uvijek vrijede više od aplikacije.": "I am the driver and I am responsible for my driving. Road signs, police and the real road always come before the app.", "Karta, trake, ograničenja brzine, GPS i upute mogu biti krivi, zastarjeli ili nedostajati. Aplikacija ne vidi na kojoj sam strani ceste.": "The map, lanes, speed limits, GPS and directions can be wrong, out of date or missing. The app cannot see which side of the road I am on.", "Imam valjanu dozvolu, ne diram mobitel dok vozim i prihvaćam uvjete korištenja.": "I hold a valid licence, I will not touch my phone while driving, and I accept the terms of use.", "Pročitaj uvjete korištenja": "Read the terms of use", "Slažem se i nastavljam": "I agree and continue", "Uključi lokaciju da vidiš gdje si.": "Turn on location to see where you are.", "Lokacija nije poznata": "Location not known", "Već je na mobitelu": "Already on this phone", "Skinuta. Radi bez interneta": "Downloaded. Works without internet", "Cijeli Queensland, oko ": "All of Queensland, about ", "Skini": "Download", "Prekini": "Cancel", "Obriši kartu": "Remove", "Skidam ": "Downloading ", "Nije uspjelo. Provjeri internet i pokušaj opet.": "That did not work. Check your internet and try again.", "Nema dovoljno mjesta na mobitelu.": "Not enough space on the phone.", "Radi u aplikaciji na mobitelu": "Available in the phone app", "Koristi desnu traku": "Use the right lane", "Koristi srednju traku": "Use the middle lane", "Svjetla grada": "City lights", "Dan": "Day", "Noć": "Night", "Auto": "Auto", "Prozirnost ploča": "Glass transparency", "Puno": "Solid", "Prozirno": "Clear", "Završi": "End", "Smanji ili povećaj ploču": "Show less or more", "Misliš li na:": "Did you mean:", "Dobro došli": "Welcome to", "Tu nema ceste. Dodirni bliže ulici.": "No road here. Tap closer to a street.", "Točka na karti": "Point on the map", "Karta se nije učitala. Osvježi stranicu.": "The map did not load. Reload the page.", "Pauza": "Pause", "Nastavi": "Resume", "Zračna luka Gold Coast (OOL)": "Gold Coast Airport (OOL)", "HOTA (galerija)": "HOTA (gallery)", "Plaža Burleigh Heads": "Burleigh Heads Beach", "Surfers Paradise (centar)": "Surfers Paradise (centre)", "Plaža Coolangatta": "Coolangatta Beach", "Kolodvor Helensvale": "Helensvale Station", "Kolodvor Nerang": "Nerang Station", "Kolodvor Robina": "Robina Station", "Kolodvor Coomera": "Coomera Station", "Zračna luka": "Airport", "Bolnica Gold Coast": "Gold Coast Hospital", "Centar i plaža": "Centre and beach", "Plaža": "Beach", "Trgovački centar": "Shopping centre", "Limeta": "Lime", "Tamno plava": "Navy", "Crno zlato": "Black gold", "Obična": "Classic", "Sredina ceste je uz tebe": "The centre line is next to you", "Volan je desno. Ako je uz tebe rub ceste, na krivoj si strani.": "The wheel is on the right. If the kerb is next to you, you are on the wrong side.", "Lijevo usko, desno široko": "Left is tight, right is wide", "Kad skrećeš desno, prođi sredinu raskrižja i uđi u lijevu stranu.": "When turning right, pass the middle of the junction and enter the left side.", "Kružni tok: uđi ulijevo": "Roundabout: go in to the left", "Vozi se u smjeru kazaljke na satu. Propusti aute koji su unutra.": "Traffic goes clockwise. Give way to cars already in it.", "3 pravila": "3 rules", "3 pravila za lijevu stranu": "3 rules for the left side", "Auto ispred mene": "Car in front of me", "Autocesta": "Motorway", "Brža vožnja": "Faster drive", "Crvena u svakoj temi znači isto: tamo ne smiješ.": "Red means the same in every theme: do not go there.", "Od": "From", "Do": "To", "Dodajem zgrade i mjesta": "Adding buildings and places", "Dodirni ulicu na karti": "Tap a street on the map", "Glas": "Voice", "Gotovo": "Done", "Idi ovdje": "Go here", "Još važnih savjeta": "More important tips", "Kad izlaziš s parkinga ili pumpe, naglas reci „lijevo”.": "When leaving a car park or petrol station, say “left” out loud.", "Kreni odavde": "Start here", "Kroz Southport, Surfers Paradise i Broadbeach tračnice idu uz cestu i preko raskrižja. Ne vozi po njima.": "Through Southport, Surfers Paradise and Broadbeach the tracks run beside the road and across junctions. Do not drive on them.", "Objasni teška križanja": "Explain tricky junctions", "Odustani": "Cancel", "Ovdje nema rute. Promijeni polazak ili odredište.": "No route here. Change the start or destination.", "Pitaj me prije skretanja": "Ask me before turns", "Pogledaj prije prve vožnje": "See this before your first drive", "Ponovi": "Again", "Postavke": "Settings", "Početak je najopasniji": "The start is the riskiest part", "Pripremam kartu": "Preparing the map", "Razumijem, kreni": "Got it, go", "Stigao si!": "You made it!", "Sva skretanja": "All turns", "Tema": "Theme", "Tramvaj": "Tram", "Tvoja ruta": "Your route", "Ulaziš u krivi smjer. Stani, upali sva četiri žmigavca i vrati se kad je sigurno. Hitne službe: 000.": "You are entering the wrong way. Stop, turn on your hazard lights and go back when it is safe. Emergency: 000.", "Vožnja je zasad simulirana i ne prati tvoj auto. Ne koristi je u pravoj vožnji.": "The drive is simulated for now and does not follow your car. Do not use it on a real drive.", "simulacija": "simulation", "Vježbaj vožnju": "Practise the drive", "Vozi lijevom trakom. Desna je samo za preticanje. To je pravilo kad je ograničenje iznad 80 km/h i gdje stoji znak „KEEP LEFT UNLESS OVERTAKING”.": "Drive in the left lane. The right lane is only for overtaking. This is the rule when the limit is above 80 km/h and where a “KEEP LEFT UNLESS OVERTAKING” sign stands.", "Znak „WRONG WAY GO BACK”": "“WRONG WAY GO BACK” sign", "Znakovi su važniji od karte": "Signs matter more than the map", "Širina ceste i broj traka ovdje su približni. Karta može imati greške.": "Road widths and lane counts here are approximate. The map may contain errors.", "Karta Queenslanda": "Map of Queensland", "Lijeva traka za vožnju, desna za preticanje": "Left lane for driving, right lane for overtaking", "Obriši": "Clear", "Ograničenje u idućoj ulici": "Limit in the next street", "Preskoči do idućeg skretanja": "Skip to the next turn", "Približi": "Zoom in", "Izgled i jezik": "Look and language", "Rute": "Routes", "Udalji": "Zoom out", "Ulica ili mjesto": "Street or place", "Zamijeni polazak i odredište": "Swap start and destination", "Zatvori": "Close", "Zatvori pravila": "Close rules", "Zatvori rutu": "Close route", "Zatvori teme": "Close", "Završi vožnju": "End drive", "Jezik": "Language", "Moja lokacija": "My location", "GPS odredi gdje si": "Use GPS to find me", "Tražim GPS": "Looking for GPS", "GPS signal je slab": "GPS signal is weak", "Uključi lokaciju za ovu aplikaciju u postavkama mobitela.": "Turn on location for this app in your phone settings.", "Nisi u Queenslandu. Odaberi polazak na karti.": "You are not in Queensland. Choose a start on the map.", "Nisi na karti Queenslanda": "You are off the Queensland map", "Nova ruta. ": "New route. ", "Kreni": "Go", "Vježbaj": "Practise", "Prije vožnje": "Before you drive", "Slažem se, kreni": "I agree, go", "Stavi mobitel u držač.": "Put your phone in a holder.", "Rutu namjesti dok stojiš. U vožnji ne diraj mobitel.": "Set the route while parked. Do not touch the phone while driving.", "Znakovi i cesta uvijek vrijede više od aplikacije.": "Signs and the road always come before the app.", "GPS ne vidi na kojoj si strani ceste. To moraš ti paziti.": "GPS cannot see which side of the road you are on. That is up to you.", "KRIVI SMJER": "WRONG WAY", "Uspori, upali sva četiri žmigavca i stani uz rub kad je sigurno.": "Slow down, turn on your hazard lights and pull over when it is safe.", "Krivi smjer! Uspori i stani uz rub kad je sigurno.": "Wrong way! Slow down and pull over when it is safe.", "tvoja brzina": "your speed", "Isprobaj rutu kod kuće prije prave vožnje.": "Try the route at home before the real drive."};
+let lang = 'en'; try { if (localStorage.getItem('left-hr') === '1') lang = 'hr'; } catch { }
+const T = t => lang === 'en' && EN[t] || t;
+// fixed page texts: remember the original once, then show it in the chosen language
+const fixed = []; { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); while (w.nextNode()) { const n = w.currentNode, t = n.data.trim(); if (EN[t] && n.parentNode.tagName !== 'SCRIPT') fixed.push([v => { n.data = v; }, t]); } for (const e of document.querySelectorAll('[aria-label],[placeholder]')) for (const a of ['aria-label', 'placeholder']) if (EN[e.getAttribute(a)]) fixed.push([v => e.setAttribute(a, v), e.getAttribute(a)]); }
+function words() { for (const [f, t] of fixed) f(T(t)); document.documentElement.lang = lang; for (const b of document.querySelectorAll('[data-l]')) b.setAttribute('aria-pressed', b.dataset.l === lang); document.getElementById('lgc').textContent = lang.toUpperCase(); }
+words();
+let cam = { x: 0, y: 0, z: 0.02, r: 0 }, A = null, B = null, route = null, pick = null, sim = null;
+const CELL = 400;
+
+/* ---------- loading ---------- */
+const load = async u => { const r = await fetch(u); if (!r.ok) throw Error(u + ' ' + r.status); return r.json(); };
+let whole = false, opened; const full = new Promise(r => opened = r), rest0 = () => new Promise(r => setTimeout(r)); // whole = the road network is here
+const toXY = (lat, lon) => [(lon - 153.10) * RE - OX, (mer(lat) - MY) * RE - OY], latOf = y => Math.atan(Math.sinh(((y + OY) / RE + MY) * RAD)) / RAD, onMap = (x, y) => tiles.some(t => x >= t.x && y >= t.y && x < t.x + t.s && y < t.y + t.s);
+function path(d) {
+  const p = []; let x = d[0], y = d[1]; p.push([x / 2 - OX, y / 2 - OY]);
+  for (let i = 2; i < d.length; i += 2) { x += d[i]; y += d[i + 1]; p.push([x / 2 - OX, y / 2 - OY]); }
+  return p;
+}
+const cum = p => { const c = [0]; for (let i = 1; i < p.length; i++) c.push(c[i - 1] + hyp(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1])); return c; };
+// roads arrive in pieces: the main network of the whole state first, then local streets where they are needed
+let mainE = [], tiles = [], META = null, over = null, arms = new Map(), inc = new Map(); const nid = new Map();
+const shape = rings => { const P = new Path2D(); let b = [1e9, 1e9, -1e9, -1e9]; for (const d of rings) { path(d).forEach((p, i) => { i ? P.lineTo(p[0], p[1]) : P.moveTo(p[0], p[1]); b = [Math.min(b[0], p[0]), Math.min(b[1], p[1]), Math.max(b[2], p[0]), Math.max(b[3], p[1])]; }); P.closePath(); } return { P, b }; };
+function round(rings, t, R) {
+  const P = new Path2D(); let b = [1e9, 1e9, -1e9, -1e9]; const cut = p => Math.abs(p[0] - t.x) < .8 || Math.abs(p[0] - t.x - t.s) < .8 || Math.abs(p[1] - t.y) < .8 || Math.abs(p[1] - t.y - t.s) < .8;
+  for (const d of rings) {
+    const p = path(d); if (p.length > 1 && p[0][0] === p[p.length - 1][0] && p[0][1] === p[p.length - 1][1]) p.pop(); const n = p.length; if (n < 3) continue;
+    for (let i = 0; i < n; i++) { const c = p[i], a = p[(i + n - 1) % n], e = p[(i + 1) % n]; b = [Math.min(b[0], c[0]), Math.min(b[1], c[1]), Math.max(b[2], c[0]), Math.max(b[3], c[1])];
+      if (cut(c)) { i ? P.lineTo(c[0], c[1]) : P.moveTo(c[0], c[1]); continue; } const la = hyp(a[0] - c[0], a[1] - c[1]) || 1, lb = hyp(e[0] - c[0], e[1] - c[1]) || 1, u = Math.min(R, la / 2) / la, v = Math.min(R, lb / 2) / lb, x = c[0] + (a[0] - c[0]) * u, y = c[1] + (a[1] - c[1]) * u;
+      i ? P.lineTo(x, y) : P.moveTo(x, y); P.quadraticCurveTo(c[0], c[1], c[0] + (e[0] - c[0]) * v, c[1] + (e[1] - c[1]) * v); } P.closePath(); }
+  return { P, b };
+}
+const strokes = lines => { const P = new Path2D(); let b = [1e9, 1e9, -1e9, -1e9]; for (const d of lines) path(d).forEach((p, i) => { i ? P.lineTo(p[0], p[1]) : P.moveTo(p[0], p[1]); b = [Math.min(b[0], p[0]), Math.min(b[1], p[1]), Math.max(b[2], p[0]), Math.max(b[3], p[1])]; }); return { P, b }; };
+function gridIn(e, i) {
+  const did = new Set(), put = (x, y) => { const k = x + ',' + y; if (did.has(k)) return; did.add(k); const q = grid.get(k); q ? q.push(i) : grid.set(k, [i]); };
+  for (let m = 1; m < e.p.length; m++) { const [ax, ay] = e.p[m - 1], [bx, by] = e.p[m], n = Math.max(1, Math.ceil(Math.max(Math.abs(bx - ax), Math.abs(by - ay)) / CELL)); for (let j = 0; j < n; j++) { const x0 = ax + (bx - ax) * j / n, x1 = ax + (bx - ax) * (j + 1) / n, y0 = ay + (by - ay) * j / n, y1 = ay + (by - ay) * (j + 1) / n; for (let x = Math.floor(Math.min(x0, x1) / CELL); x <= Math.floor(Math.max(x0, x1) / CELL); x++) for (let y = Math.floor(Math.min(y0, y1) / CELL); y <= Math.floor(Math.max(y0, y1) / CELL); y++) put(x, y); } }
+}
+const decks = new Map(); // bridges by map square
+const part = (e, a, b) => { const p = at(e, 0, a), q = at(e, 0, b); return [[p.x, p.y], ...e.p.filter((_, i) => e.cu[i] > a + .05 && e.cu[i] < b - .05), [q.x, q.y]]; };
+function rise(e) {
+  const L = []; for (let i = 0; i < e.lv.length; i += 4) { const a = Math.min(e.L, e.lv[i]), b = e.lv[i + 1] > e.L - 3 ? e.L : e.lv[i + 1]; if (b - a > 2) L.push({ e, a, b, l: e.lv[i + 2], k: e.lv[i + 3], p: part(e, a, b) }); } e.up = L;
+  if (L.some(o => o.k === 2)) { e.q = []; let s = 0; for (const o of L) if (o.k === 2) { if (o.a - s > 1) e.q.push(part(e, s, o.a)); s = o.b; } if (e.L - s > 1) e.q.push(part(e, s, e.L)); }
+  for (const o of L) if (o.k === 1) { const did = new Set(); for (let i = 1; i < o.p.length; i++) { const [ax, ay] = o.p[i - 1], [bx, by] = o.p[i], n = Math.max(1, Math.ceil(hyp(bx - ax, by - ay) / 60)); for (let j = 0; j <= n; j++) { const k = Math.floor((ax + (bx - ax) * j / n) / CELL) + ',' + Math.floor((ay + (by - ay) * j / n) / CELL); if (did.has(k)) continue; did.add(k); const c = decks.get(k); c ? c.push(o) : decks.set(k, [o]); } } }
+}
+const apart = (x, y, P) => { let b = 1e9; for (let i = 1; i < P.length; i++) { const [ax, ay] = P[i - 1], X = P[i][0] - ax, Y = P[i][1] - ay, t = Math.max(0, Math.min(1, ((x - ax) * X + (y - ay) * Y) / (X * X + Y * Y || 1))); b = Math.min(b, hyp(x - ax - t * X, y - ay - t * Y)); } return b; };
+// along my route: on which level I am, what lies above me, and where I am in a tunnel
+function heights(R) {
+  const n = R.lane.length; R.lev = new Int8Array(n); R.tun = new Uint8Array(n); R.und = new Uint8Array(n); let j = 0;
+  for (let i = 0; i < n; i++) {
+    const s = Math.min(R.L, i * STEP); while (j < R.segs.length - 1 && R.segs[j].s1 < s) j++; const z = R.segs[j], e = z.e; let t = s - z.s0 + (j ? 0 : R.first); if (z.d & 1) t = e.L - t;
+    if (e.up) for (const o of e.up) if (t >= o.a - 1 && t <= o.b + 1) { R.lev[i] = o.l; if (o.k === 2) R.tun[i] = 1; }
+    const q = onRoute(s, R); for (const o of decks.get(Math.floor(q.x / CELL) + ',' + Math.floor(q.y / CELL)) || []) if (o.l > R.lev[i] && !R.ids.has(o.e.i) && apart(q.x, q.y, o.p) < o.e.w / 2 + 1) { R.und[i] = 1; break; }
+  }
+  // a short tunnel is just a road passing under another one
+  for (let i = 0; i < n; i++) if (R.tun[i]) { let k = i; while (k < n && R.tun[k]) k++; if ((k - i) * STEP < 70) for (let m = i; m < k; m++) { R.tun[m] = 0; R.und[m] = 2; } i = k; }
+}
+// how many lanes run each way, and how wide the road is drawn because of it
+const LW = 3.3;
+function wide(e, ln) {
+  e.nf = ln ? ln[0] : e.one ? e.c === 0 && !e.link ? 2 : 1 : 1; e.nk = e.one ? 0 : ln ? ln[1] || 1 : 1; e.tf = ln && ln[2] || ''; e.tk = ln && ln[3] || ''; const n = e.nf + e.nk, b = W[e.c] * (e.one ? .62 : 1);
+  e.w = n > (e.one ? 1 : 2) ? Math.max(b, n * LW) : b; e.many = e.c < 7 && (e.nf > 1 || e.nk > 1);
+}
+// a line beside a road: d metres to its left, pulled back from junctions
+function beside(p, d, a = 0, b = 0) { const o = [], n = p.length; for (let i = 0; i < n; i++) { const u = p[Math.max(0, i - 1)], v = p[Math.min(n - 1, i + 1)], X = v[0] - u[0], Y = v[1] - u[1], l = hyp(X, Y) || 1; o.push([p[i][0] - Y / l * d, p[i][1] + X / l * d]); }
+  const cut = (P, m) => { while (m > 0 && P.length > 1) { const u = P[0], v = P[1], l = hyp(v[0] - u[0], v[1] - u[1]); if (l > m) { P[0] = [u[0] + (v[0] - u[0]) * m / l, u[1] + (v[1] - u[1]) * m / l]; return; } m -= l; P.shift(); } }; if (a) cut(o, a); o.reverse(); if (b) cut(o, b); return o.reverse(); }
+function marks(e) { const t = e.nf + e.nk, lw = e.w / t, busy = n => (arms.get(n) || []).length > 2 ? 9 : 0, Q = e.q || [e.p], S = [], D = []; Q.forEach((p, j) => { for (let i = 1; i < t; i++) { const x = beside(p, e.w / 2 - i * lw, j ? 0 : busy(e.a), j < Q.length - 1 ? 0 : busy(e.b)); if (x.length > 1) (i === e.nf && !e.one ? D : S).push(x); } }); return e.mk = { S, D, n: era }; }
+function lanelines(list, z) {
+  if (z < 1.2) return; const s = new Path2D(), d = new Path2D(), put = (P, p) => { P.moveTo(p[0][0], p[0][1]); for (let i = 1; i < p.length; i++) P.lineTo(p[i][0], p[i][1]); }; for (const e of list) if (e.many && !e.ring) { const m = e.mk || marks(e); for (const p of m.S) put(s, p); for (const p of m.D) put(d, p); }
+  g.lineCap = 'butt'; g.strokeStyle = C.lines; g.lineWidth = .24; g.setLineDash([3, 4.5]); g.stroke(s); g.setLineDash([]); g.strokeStyle = C.line; g.lineWidth = .8; g.stroke(d); g.strokeStyle = C.road; g.lineWidth = .3; g.stroke(d); g.lineCap = 'round';
+  if (z < 1.7) return; const L = list.filter(e => e.many && !e.ring && !e.tun); g.beginPath();
+  for (const e of L) for (const k of [0, 1]) { const n = k ? e.nk : e.nf; if (n < 2 || e.L < 22 || (e.one && k)) continue; const lw = e.w / (e.nf + e.nk), T = (k ? e.tk : e.tf).split('|'), t = T.length === n, m = Math.max(1, Math.round(e.L / 62)); for (let i = 0; i < m; i++) { const at0 = t && i === m - 1 ? e.L - Math.min(24, e.L * .4) : e.L * (i + .5) / m, q = at(e, k, at0); if (sim && hyp(q.x - cam.x, q.y - cam.y) > 230) continue; for (let j = 0; j < n; j++) { const o = e.w / 2 - (j + .5) * lw; glyph(q.x - q.dy * o, q.y + q.dx * o, q.dx, q.dy, t ? T[j] || 't' : 't'); } } }
+  g.strokeStyle = C.lines; g.lineWidth = .34; g.lineJoin = 'round'; g.stroke();
+}
+// painted arrow: straight, left, right or a mix
+function glyph(x, y, a, b, t) { const p = (f, l, m) => g[m ? 'lineTo' : 'moveTo'](x + a * f - b * l, y + b * f + a * l); p(-2.4, 0, 0); if (/t/.test(t)) { p(2.4, 0, 1); p(1.3, .7, 0); p(2.4, 0, 1); p(1.3, -.7, 1); } else p(.7, 0, 1); for (const [c, k] of [['l', 1], ['r', -1]]) if (t.includes(c)) { p(.7, 0, 0); p(1.2, 1.15 * k, 1); p(.2, .95 * k, 0); p(1.2, 1.15 * k, 1); p(1.9, .35 * k, 1); } }
+// same result as addRoads, but the screen never waits: a bite, a picture, the next bite
+async function addSlow(d) {
+  // the pieces of one roundabout must come together, so all roundabouts go first
+  const o = [], ord = [], N = d.e.length; for (const k of [1, 0]) for (let j = 0; j < N; j++) if (!!d.e[j][6] === !!k) ord.push(j); let a = 0, head = Math.max(2500, ord.filter(j => d.e[j][6]).length);
+  while (a < N) { const b = Math.min(N, a ? a + 2500 : head), ix = ord.slice(a, b), last = b === N; o.push(...addRoads({ ix: ix.map(j => d.i + j), n: a ? null : d.n, e: ix.map(j => d.e[j]), b: last ? d.b : [], b3: last ? d.b3 : [], s: last ? d.s : [] })); a = b; await rest0(); } return o;
+}
+let bite = null;
+function addRoads(d) {
+  const N = !d.n ? bite : bite = d.n.map(n => { let i = nid.get(n); if (i === undefined) { i = names.length; names.push(n); nid.set(n, i); } return i; }), add = (m, k, v) => { const o = m.get(k); o ? o.push(v) : m.set(k, [v]); }, got = [], rg = new Map();
+  d.e.forEach(([a, b, n, c, f, v, ring, q, lv, ln], j) => { const i = d.ix ? d.ix[j] : d.i + j, e = { i, a, b, n: N[n], c, f: f & 1, k: f >> 1 & 1, link: f >> 2 & 1, ok: f >> 3 & 1, tun: f >> 5 & 1, far: f >> 6 & 1, v, ring, lv: lv || undefined, p: path(q) }; e.one = e.f !== e.k; wide(e, ln); if (ring) add(rg, ring, e); got.push(e); });
+  for (const es of rg.values()) {
+    const P = es.flatMap(e => e.p), xs = P.map(p => p[0]), ys = P.map(p => p[1]), cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+    for (const e of es) { const n = [e.p[0]]; for (let i = 1; i < e.p.length; i++) { const p = e.p[i - 1], q = e.p[i], a = Math.atan2(p[1] - cy, p[0] - cx), t0 = wrap(Math.atan2(q[1] - cy, q[0] - cx) - a), r0 = hyp(p[0] - cx, p[1] - cy), r1 = hyp(q[0] - cx, q[1] - cy), k = Math.abs(t0) < 2 ? Math.ceil(Math.abs(t0) / .2) : 1; for (let j = 1; j < k; j++) { const t = j / k, R = r0 + (r1 - r0) * t; n.push([cx + R * Math.cos(a + t0 * t), cy + R * Math.sin(a + t0 * t)]); } n.push(q); } e.p = n; }
+  }
+  for (const e of got) {
+    e.cu = cum(e.p); e.L = e.cu[e.cu.length - 1]; let b = [1e9, 1e9, -1e9, -1e9]; for (const [x, y] of e.p) { if (x < b[0]) b[0] = x; if (y < b[1]) b[1] = y; if (x > b[2]) b[2] = x; if (y > b[3]) b[3] = y; } e.bb = b;
+    if (e.lv) rise(e);
+    E[e.i] = e; if (e.ok) { if (e.f) add(outE, e.a, e.i * 2); if (e.k) add(outE, e.b, e.i * 2 + 1); } if (e.one && e.c < 7) add(inc, e.b, e);
+    if (!e.tun) { add(arms, e.a, [e, 0]); add(arms, e.b, [e, 1]); } corner.delete(e.a); corner.delete(e.b); gridIn(e, e.i);
+  }
+  netN++; for (const b of d.b) ban.add(b[0] + ',' + b[1] + ',' + b[2]); for (const b of d.b3) ban3.add(String(b)); for (const n of d.s) sig.add(n); return got;
+}
+// one square of the map: streets, parks, water, places; buildings and trees come separately and only up close
+const flying = new Map();
+let pack = null; const packAt = fetch('pack.json').then(r => r.json()).then(p => pack = p).catch(() => null);
+const saved = async u => { try { await packAt; if (!pack || !window.caches) return null; const c = await caches.open(pack.id); return await c.match(new URL(u, location.href).href); } catch { return null; } };
+async function bring(u) { for (let k = 0; ; k++) try { const r = await saved(u) || await fetch(u); if (!r.ok) throw Error(u + ' ' + r.status); return await r.json(); } catch (e) { if (k > 2) throw e; await new Promise(r => setTimeout(r, 700 * (k + 1))); } }
+let era = 0; // goes up when the zero point moves, so late answers for the old one are dropped
+const packs = new Map();
+async function piece(d, t) {
+  const u = d + '/' + t[d === 't' ? 'pt' : 'pb'] + '.json'; let p = packs.get(u); packs.delete(u); if (!p) { p = bring(u); p.catch(() => packs.delete(u)); } packs.set(u, p); if (packs.size > 8) packs.delete(packs.keys().next().value);
+  return (await p)[t.k];
+}
+function need(t) {
+  if (t.on) return Promise.resolve(); if (flying.has(t)) return flying.get(t); const my = era;
+  const p = full.then(() => piece('t', t)).then(d => { if (my !== era) return; addRoads(d); t.g = d.g.map(([k, q]) => ({ k, ...round(q, t, 30) })); t.w = d.w.map(q => round(q, t, 45)); t.r = d.r.map(([lr, q]) => ({ lr, ...strokes([q]) })); setShops(d.p, t); t.on = true; draw(); }).finally(() => { if (flying.get(t) === p) flying.delete(t); });
+  flying.set(t, p); return p;
+}
+function dress(t) { if (t.dr) return; t.dr = 1; const my = era; piece('b', t).then(d => { if (my !== era) return; setBlocks(d.h, t); for (const [i, j, a] of d.t) { const k = (i - OX / CELL) + ',' + (j - OY / CELL); trees.set(k, a); t.ck.push(k); } t.dr = 2; t.used = performance.now(); prune(); setGoal(); draw(); }).catch(() => { t.dr = 0; }); }
+// forget buildings of squares not seen for a while, so a long drive does not fill the phone's memory
+function prune() { const L = tiles.filter(t => t.dr === 2); if (L.length < 26) return; L.sort((a, b) => a.used - b.used); for (const t of L.slice(0, L.length - 22)) { for (const k of t.ck) { blds.delete(k); trees.delete(k); } t.ck = []; t.dr = 0; } }
+const tilesIn = (x0, y0, x1, y1) => tiles.filter(t => t.x < x1 && t.x + t.s > x0 && t.y < y1 && t.y + t.s > y0);
+async function ensure(L) { const Q = [...new Set(L)].filter(t => !t.on); let i = 0; await Promise.all(Array.from({ length: Math.min(6, Q.length) }, async () => { while (i < Q.length) await need(Q[i++]); })); }
+const around = (p, m) => tilesIn(p.x - m, p.y - m, p.x + m, p.y + m);
+function build(meta, state) {
+  META = meta; names = []; nid.clear(); sig = new Set(); ban = new Set(); ban3 = new Set(); outE = new Map(); grid.clear(); E = new Array(meta.total); arms.clear(); inc.clear(); decks.clear(); corner.clear(); blds = new Map(); trees = new Map(); shops = new Map(); shops.top = [];
+  tiles = meta.tiles.map(([x, y, s, pt, pb], k) => ({ k, pt, pb, x: x / 2 - OX, y: y / 2 - OY, s: s / 2, ck: [] }));
+  over = { land: state.coast.map(shape), lakes: state.lakes.map(shape), big: strokes(state.over[0]), mid: strokes(state.over[1]) };
+  over.home = new Map(); for (const [c, q] of state.h || []) { const o = over.home.get(c); o ? o.push(q) : over.home.set(c, [q]); } over.home = [...over.home].sort((a, b) => b[0] - a[0]).map(([c, q]) => [c, strokes(q)]);
+  mainE = []; suburbs = []; sites = []; siteTop = []; cities(meta); idx = poi.slice();
+}
+function cities(meta) {
+  META.cities = meta.poi.filter(p => p[3]).map(([n, x, y, v]) => ({ n: n, x: x / 2 - OX, y: y / 2 - OY, v })).sort((a, b) => a.v - b.v);
+  poi = meta.poi.map(([n, x, y, v]) => ({ n, x: x / 2 - OX, y: y / 2 - OY, v, t: 'mjesto' }));
+  for (const o of poi) if (/^Zračna luka/.test(o.n)) o.a = 'aerodrom airport zracna luka avion terminal let';
+}
+function build2(search, top) {
+  suburbs = search.l.map(([n, x, y, v]) => ({ n, x: x / 2 - OX, y: y / 2 - OY, v, t: 'kvart' })); const by = [...suburbs].sort((a, b) => b.v - a.v); siteTop = by.slice(0, 420); 
+  const star = { n: 'The Star Gold Coast', x: 65820 * .4914 - OX, y: 47600 * .5566 - OY, t: 'mjesto', sub: 'Broadbeach', a: 'the star residence residences casino kasino hotel tower epsilon dorsett darling jupiters' }; [star.x, star.y] = toXY(-28.032, 153.4291);
+  const st = [], ln = [...suburbs.map(o => o.n), ...search.m]; for (const [n, ...q] of search.s) for (let i = 0; i < q.length; i += 5) st.push({ n: n + ', ' + ln[q[i]], x: q[i + 1] / 2 - OX, y: q[i + 2] / 2 - OY, t: 'ulica', h: q[i + 3], hp: q[i + 4], X: q[i + 1], Y: q[i + 2] }); homesOf = { q: null, got: [], p: null };
+  idx = [...poi, star, ...suburbs, ...st]; for (const o of idx) { o.e = EN[o.n] ? norm(EN[o.n]) : ''; o.k = norm(o.n) + ' ' + o.e; } sites = by; setShops(top, null);
+}
+// very far from here the drawing would lose sharpness, so the zero point follows the person
+
+async function rebase(p) {
+  if (hyp(p.x, p.y) < 2e5) return; const dx = Math.round(p.x / CELL) * CELL, dy = Math.round(p.y / CELL) * CELL; era++; flying.clear(); OX += dx; OY += dy; KR = Math.cos(latOf(0) * RAD) / Math.cos(28 * RAD);
+  for (const q of new Set([A, B, cam])) if (q) { q.x -= dx; q.y -= dy; } if (towns) for (const t of towns) { for (const P of t.P) for (const q of P) { q[0] -= dx; q[1] -= dy; } t.b = [t.b[0] - dx, t.b[1] - dy, t.b[2] - dx, t.b[3] - dy]; }
+  const [m, t, n, q, o] = await Promise.all(['meta.json', 'state.json', 'main.json', 'search.json', 'top.json'].map(load)); build(m, t); mainE = addRoads(n); build2(q, o);
+}
+
+/* ---------- geometry ---------- */
+// position s metres along edge e, dir 0 = a to b, 1 = b to a
+function at(e, dir, s) {
+  let t = dir ? e.L - s : s; t = Math.max(0, Math.min(e.L, t)); let i = 1, hi = e.cu.length - 1; while (i < hi) { const m = i + hi >> 1; e.cu[m] < t ? i = m + 1 : hi = m; }
+  const p = e.p[i - 1], q = e.p[i], l = e.cu[i] - e.cu[i - 1] || 1, k = (t - e.cu[i - 1]) / l; let dx = (q[0] - p[0]) / l, dy = (q[1] - p[1]) / l;
+  if (dir) dx = -dx, dy = -dy; return { x: p[0] + (q[0] - p[0]) * k, y: p[1] + (q[1] - p[1]) * k, dx, dy };
+}
+function snap(x, y, exact, h, st) {
+  const want = st && same(st);
+  const lim = exact || h != null ? 1500 : 16000; let best = null, bd = lim, cut = 1e9, cx = Math.floor(x / CELL), cy = Math.floor(y / CELL);
+  for (let r = 0; r < (lim > 2000 ? 40 : 5); r++) {
+    for (let i = cx - r; i <= cx + r; i++) for (let j = cy - r; j <= cy + r; j++) if (Math.max(Math.abs(i - cx), Math.abs(j - cy)) === r) for (const id of grid.get(i + ',' + j) || []) {
+      const e = E[id], far = want && same(nm(e)) !== want ? 90 : 0; if (!e.ok && e.c < 7) cut = Math.min(cut, hyp(x - e.p[0][0], y - e.p[0][1])); if (!e.ok || h == null && (e.c === 0 || e.link || e.ring || e.tun)) continue;
+      for (let m = 1; m < e.p.length; m++) { const p = e.p[m - 1], q = e.p[m], X = q[0] - p[0], Y = q[1] - p[1], l = X * X + Y * Y || 1, t = Math.max(0, Math.min(1, ((x - p[0]) * X + (y - p[1]) * Y) / l)), d = hyp(x - p[0] - t * X, y - p[1] - t * Y) + far + (e.c === 7 && !exact ? 220 : 0) + (h != null && e.one && Math.abs(wrap(brg(X, Y) - h)) > 1.9 ? 45 : 0); if (d < bd) bd = d, best = { e: id, s: e.cu[m - 1] + t * Math.sqrt(l), x: p[0] + t * X, y: p[1] + t * Y }; }
+    }
+    if (best && bd < r * CELL) break;
+  }
+  if (best && bd > 2500 && cut < bd * .5) return null; // an island or a piece of land the road network does not reach
+  return best;
+}
+
+/* ---------- routing: Dijkstra over directed edges, so turn bans and turn costs hold ---------- */
+const brg = (dx, dy) => Math.atan2(dx, dy);
+const inB = d => { const e = E[d >> 1], q = at(e, d & 1, Math.max(e.L - 6, e.L * .5)); return brg(q.dx, q.dy); };
+const outB = d => { const e = E[d >> 1], q = at(e, d & 1, Math.min(6, e.L * .5)); return brg(q.dx, q.dy); };
+const endN = d => d & 1 ? E[d >> 1].a : E[d >> 1].b;
+const VFAR = [110, 100, 100, 100, 90, 80, 30, 20], secs = e => e.L * KR / ((e.v || (e.far ? VFAR : VDEF)[e.c]) * (e.far ? .9 : .8) / 3.6);
+function turnCost(p, d, easy, pp = -1) {
+  const e = E[p >> 1], f = E[d >> 1], n = endN(p); let c = 0;
+  if (sig.has(n)) c += 8;
+  if (f.ring && !e.ring) c += easy ? 22 : 5;
+  if (e.ring || f.ring) return c;
+  const o = outE.get(n); if (!o || o.length < 2 && f.c >= e.c) return c;
+  const t = wrap(outB(d) - inB(p));
+  if (Math.abs(t) > 2.5) return c + 400;
+  // two short right turns through a median are really a U-turn
+  if (t > .7 && pp >= 0 && e.L < 32 && t + wrap(inB(p) - inB(pp)) > 2.5) return c + 400;
+  if (t > .7) { c += 8; if (easy) c += sig.has(n) ? 8 : Math.min(e.c, f.c) <= 4 ? 70 : 20; } else if (t < -.7) c += 4;
+  return c;
+}
+const against = (e, k, s, h) => { const q = at(e, k, k ? e.L - s : s); return Math.abs(wrap(brg(q.dx, q.dy) - h)); };
+function solve(A, B, easy, pen) {
+  const N = META.total * 2, cost = new Float64Array(N).fill(1e18), prev = new Int32Array(N).fill(-1), done = new Uint8Array(N), H = [];
+  const push = (c, d) => { let i = H.length; H.push([c, d]); while (i) { const j = i - 1 >> 1; if (H[j][0] <= H[i][0]) break; [H[i], H[j]] = [H[j], H[i]]; i = j; } };
+  const pop = () => { const r = H[0], l = H.pop(); if (H.length) { H[0] = l; let i = 0; for (;;) { let j = 2 * i + 1; if (j >= H.length) break; if (j + 1 < H.length && H[j + 1][0] < H[j][0]) j++; if (H[i][0] <= H[j][0]) break;[H[i], H[j]] = [H[j], H[i]]; i = j; } } return r; };
+  const ea = E[A.e], eb = E[B.e];
+  for (const k of [0, 1]) if ((k ? ea.k : ea.f) && !(A.h != null && ea.f && ea.k && against(ea, k, A.s, A.h) > 1.9)) {
+    if (A.e === B.e && (k ? B.s < A.s : B.s > A.s)) return [A.e * 2 + k];
+    const d = A.e * 2 + k, c = secs(ea) * (k ? A.s : ea.L - A.s) / (ea.L || 1); cost[d] = c; push(c, d);
+  }
+  const start = new Set([A.e * 2, A.e * 2 + 1]); let fin = -1, first = true;
+  while (H.length) {
+    const [c, d] = pop(); if (done[d]) continue; done[d] = 1;
+    if (d >> 1 === B.e && !(start.has(d) && prev[d] < 0)) { fin = d; break; }
+    const n = endN(d);
+    for (const x of outE.get(n) || []) {
+      if (x >> 1 === d >> 1 || done[x]) continue;
+      if (ban.has((d >> 1) + ',' + (x >> 1) + ',' + n) || prev[d] >= 0 && ban3.has((prev[d] >> 1) + ',' + (d >> 1) + ',' + (x >> 1))) continue;
+      const e = E[x >> 1]; let w = secs(e) * (pen && pen.has(e.i) ? pen.k : 1) + turnCost(d, x, easy, prev[d]); if (e.c === 7) w = w * 2 + 5;
+      if (c + w < cost[x]) { cost[x] = c + w; prev[x] = d; push(c + w, x); }
+    }
+  }
+  if (fin < 0) return null;
+  const r = []; for (let d = fin; d >= 0; d = prev[d]) { r.push(d); if (prev[d] < 0) break; } return r.reverse();
+}
+
+/* ---------- route polyline and instructions ---------- */
+const FULL = 45000; // longer trips are prepared stretch by stretch
+function makeRoute(A, B, easy, pen) {
+  const ds = solve(A, B, easy, pen); if (!ds) return null; const z = E[ds[ds.length - 1] >> 1], k = ds[ds.length - 1] & 1;
+  return assemble(ds, ds[0] & 1 ? E[ds[0] >> 1].L - A.s : A.s, k ? z.L - B.s : B.s);
+}
+function assemble(ds, first, last, part) {
+  const segs = [], pts = []; let s = 0, t = 0, km = 0;
+  ds.forEach((d, i) => {
+    const e = E[d >> 1], k = d & 1; let from = 0, to = e.L;
+    if (i === 0) from = first; if (i === ds.length - 1) to = last;
+    const sub = [at(e, k, from)], cu = k ? e.cu.map(c => e.L - c).reverse() : e.cu, p = k ? [...e.p].reverse() : e.p;
+    for (let j = 0; j < p.length; j++) if (cu[j] > from + .05 && cu[j] < to - .05) sub.push({ x: p[j][0], y: p[j][1] });
+    sub.push(at(e, k, to)); segs.push({ d, e, s0: s, s1: s + Math.max(0, to - from) });
+    for (const q of sub) { const l = pts[pts.length - 1]; if (!l || hyp(l.x - q.x, l.y - q.y) > .05) pts.push({ x: q.x, y: q.y, one: e.one, w: e.w, mw: e.c === 0 && !e.link, n: k ? e.nk || 1 : e.nf, m: e.one ? e.w : e.w * (k ? e.nk : e.nf) / (e.nf + e.nk) }); }
+    const u = Math.max(0, to - from); s += u; km += u * Math.cos(latOf(sub[0].y) * RAD) / Math.cos(28 * RAD); t += secs(e) * (to - from) / (e.L || 1) + (i ? turnCost(ds[i - 1], d, false) : 0);
+  });
+  if (pts.length < 2) return null; const cu = [0]; for (let i = 1; i < pts.length; i++) cu.push(cu[i - 1] + hyp(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+  const R = { segs, pts, cu, L: cu[cu.length - 1], t, km, ds, first, last, base: 0 }; R.ids = new Set(ds.map(d => d >> 1)); R.long = !part && R.L > FULL; R.man = manoeuvres(R, R.long); R.opp = new Set(); R.of = new Map(); R.no = R.half = R.cross = []; if (!R.long) detail(R); return R;
+}
+function detail(R) {
+  R.no = noEntry(R); for (const z of R.segs) if (z.e.one && !z.e.ring && !z.e.link && z.e.n) for (let t = Math.min(z.s0 + 10, z.s1); t <= z.s1; t += 50) { const f = opposite(R, t, z.e, true); if (f && !R.ids.has(f.i)) R.opp.add(f); } finishOpp(R); lanes(R); heights(R);
+}
+// the stretch of a long trip that starts s0 metres in; it ends on a calm piece of road
+async function stretch(T0, s0) {
+  let i = T0.segs.findIndex(z => z.s1 > s0 + 1); if (i < 0) i = T0.segs.length - 1; let j = i; while (j < T0.segs.length - 1 && T0.segs[j].s1 < s0 + 24000) j++;
+  while (j < T0.segs.length - 1 && (T0.segs[j].e.ring || T0.segs[j].e.link || T0.segs[j + 1].e.ring || T0.segs[j].s1 - T0.segs[j].s0 < 60)) j++;
+  const P = T0.segs.slice(i, j + 1), a = P[0], z = P[P.length - 1], end = j === T0.segs.length - 1; let to = end ? T0.last : z.e.L, first = (i ? 0 : T0.first) + Math.max(0, s0 - a.s0);
+  if (z.s1 - s0 > 40000 && (j > i || z.s1 - z.s0 > 40000) && !end) to = Math.min(to, (j > i ? 0 : first) + Math.max(300, 32000 - Math.max(0, z.s0 - s0)));
+  const L = new Set(); { let last = -1e9; for (let k = 1; k < T0.cu.length; k++) { if (T0.cu[k] < s0 - 500 || T0.cu[k - 1] > s0 + 45000) continue; const p = T0.pts[k - 1], q = T0.pts[k], n = Math.max(1, Math.ceil((T0.cu[k] - T0.cu[k - 1]) / 1500)); for (let m = 0; m <= n; m++) { const s = T0.cu[k - 1] + (T0.cu[k] - T0.cu[k - 1]) * m / n; if (s - last < 700 || s < s0 - 500 || s > s0 + 45000) continue; last = s; for (const t of around({ x: p.x + (q.x - p.x) * m / n, y: p.y + (q.y - p.y) * m / n }, 700)) L.add(t); } } }
+  await ensure([...L].filter(t => t.s < 9e4)); const R = assemble(P.map(z => z.d), first, to, true); if (!R) return null; R.base = s0; R.whole = T0; R.fin = end; if (!end) { const m = R.man[R.man.length - 1]; m.k = 'on'; } return R;
+}
+
+// close gaps in the oncoming carriageway, and note where it ends so the red can fade out there
+function finishOpp(R) {
+  // only where it really runs next to me, against me and on my right: past a junction the same street may be fine to enter
+  const beside = f => { const m = at(f, 0, f.L / 2); for (let i = 1; i < R.pts.length; i++) { const p = R.pts[i - 1], q = R.pts[i]; if (Math.abs(p.x - m.x) > 400 || Math.abs(p.y - m.y) > 400) continue; const X = q.x - p.x, Y = q.y - p.y, l = hyp(X, Y) || 1, a = ((m.x - p.x) * X + (m.y - p.y) * Y) / l, rt = ((m.x - p.x) * Y - (m.y - p.y) * X) / l; if (a > -4 && a < l + 4 && rt > 3 && rt < 50 && (X * m.dx + Y * m.dy) / l < -.7) return true; } return false; };
+  const inn = new Map(); for (let k = 0; k < 3; k++) for (const e of [...R.opp]) for (const x of outE.get(e.b) || []) { const f = E[x >> 1]; if (f.one && !f.ring && !f.link && f.n === e.n && !R.ids.has(f.i) && !(x & 1) && !R.opp.has(f) && beside(f)) R.opp.add(f); }
+  const st = new Set(), en = new Set(); for (const e of R.opp) { st.add(e.a); en.add(e.b); } R.of = new Map(); for (const e of R.opp) R.of.set(e, [!en.has(e.a), !st.has(e.b)]);
+}
+// how tricky is this junction, and how do I get through it in three small steps
+function hard(m, R) {
+  if (m.k !== 'ring' && m.k !== 'turn') return; const e = Math.max(m.end, m.s), c = onRoute((m.s + e) / 2, R), near = new Set(), i = R.man.indexOf(m), nx = R.man[i + 1], big = Math.abs(m.a) > 2.6;
+  for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) for (const id of grid.get((Math.floor(c.x / CELL) + x) + ',' + (Math.floor(c.y / CELL) + y)) || []) { const f = E[id]; if (f.c < 7 && !f.tun) for (const [n, q] of [[f.a, f.p[0]], [f.b, f.p[f.p.length - 1]]]) if (hyp(q[0] - c.x, q[1] - c.y) < 38 && (outE.get(n) || []).length + 0 > 1) near.add(n); }
+  const no = R.no.filter(q => q.s > m.s - 20 && q.s < e + 20).length; m.hard = (m.dual && m.a > 0 ? 2 : 0) + (m.k === 'ring' ? 1 + (m.ex > 2) : 0) + (near.size > 4 ? 1 : 0) + (no > 1 ? 1 : 0) + (nx && nx.k !== 'end' && nx.k !== 'on' && nx.s - e < 60 ? 1 : 0) + (big ? 2 : 0);
+  m.go = m.sg ? m.k !== 'ring' && m.a > 0 ? T('Čekaj zeleno. Pusti aute koji idu prema tebi.') : T('Čekaj zeleno svjetlo.') : m.k === 'ring' || m.a < 0 ? T('Uspori. Pusti aute zdesna.') : m.dual ? T('Uspori. Čekaj da bude prazno.') : T('Uspori. Pusti aute koji idu prema tebi.');
+  m.how = [m.go, ...(m.k === 'ring' ? [T('Uđi ulijevo i vozi ukrug.'), lang === 'en' ? `Take the ${oen[m.ex] || m.ex + 'th'} exit.` : `Izađi na ${ord3(m.ex)} izlazu.`] : big ? [T('Okreni se udesno, u krug.'), T('Uđi u lijevu stranu ceste.')] : m.a > 0 ? [m.dual ? T('Prijeđi ravno preko prve ceste.') : T('Vozi do sredine, pa desno.'), m.dual ? T('Skreni desno u drugu cestu.') : T('Uđi u lijevu stranu ulice.')] : [T('Skreni lijevo, uz sam rub.'), T('Ostani na lijevoj strani.')])];
+  m.at = [Math.max(0, m.s - 13), m.k === 'ring' || e > m.s + 6 ? (m.s + e) / 2 : m.s + 1, Math.min(R.L, e + 15)];
+}
+const ord3 = n => ['', 'prvom', 'drugom', 'trećem', 'četvrtom', 'petom'][n] || n + '.';
+// one point every 2 m: the middle of my lane, and the middle of the oncoming half, both rounded off
+const STEP = 2;
+// which lane to be in (0 = far left). Stay left, unless the road ahead needs another lane
+function which(R, n) {
+  const tg = new Float32Array(n), I = s => Math.max(0, Math.min(n - 1, Math.round(s / STEP))), S = R.segs, N = z => z.d & 1 ? z.e.nk || 1 : z.e.nf, TL = z => z.d & 1 ? z.e.tk : z.e.tf; R.pick = [];
+  const side = m => m.k === 'turn' ? m.a > 0 ? 'r' : 'l' : m.k === 'fork' ? m.side === 'desno' ? 'r' : 'l' : m.k === 'ring' ? m.a > .8 || m.a < -2.6 ? 'r' : m.a < -.8 ? 'l' : 't' : m.k === 'merge' ? 't' : null;
+  for (let j = 0; j < S.length; j++) { const z = S[j], c = N(z); if (c < 2 || z.e.ring) continue; let q = j; while (q + 1 < S.length && N(S[q + 1]) === c && TL(S[q + 1]) === TL(z) && !S[q + 1].e.ring && (outE.get(endN(S[q].d)) || []).length < 3 && !R.man.some(m => Math.abs(m.s - S[q].s1) < 4)) q++;
+    const end = S[q].s1, m = R.man.find(m => m.k !== 'on' && m.k !== 'end' && m.k !== 'two' && Math.abs(m.s - end) < 9), T = TL(z).split('|'), known = T.length === c && c > 1 && T.some(Boolean), w = m ? side(m) : 't', last = R.man.reduce((t, m) => m.k !== 'on' && m.k !== 'end' && m.s < end - 12 && (m.k === 'turn' || m.k === 'ring') ? Math.max(t, m.end || m.s) : t, 0); let i = 0, sure = false;
+    if (known && w) { const f = T.findIndex(t => t.includes(w) || w === 't' && !t); if (f >= 0) { i = f; sure = true; } else if (w === 'r') i = c - 1; } else if (w === 'r') i = c - 1;
+    if (q + 1 < S.length || i) { const show = known || i > 0; if (show) R.pick.push({ s: end, a: Math.max(S[j].s0 - 140, end - 420, last), n: c, i, w, T: known ? T : null, m: m || null, sure }); if (m && i > 0) m.lane = i === c - 1 ? 'r' : 'm'; for (let x = I(Math.max(S[j].s0, end - 190)); x <= I(end - 2); x++) tg[x] = i;
+      // the pocket for turning right opens beside the road: be in its right lane already before that
+      if (i === c - 1) for (let y = j - 1; y >= 0 && S[y].s1 > Math.max(last, end - 190) && !S[y].e.ring; y--) for (let x = I(Math.max(S[y].s0, last, end - 190)); x < I(S[y].s1); x++) tg[x] = N(S[y]) - 1; } j = q; }
+  // a lane before that one: move over early, on the stretch leading up to it
+  const o = new Float32Array(n), cut = new Uint8Array(n); for (const m of R.man) if (m.k === 'turn' || m.k === 'ring') cut[I(m.s)] = 1; for (const z of S) if (z.e.ring) for (let x = I(z.s0); x <= I(z.s1); x++) tg[x] = N(z) > 1 && R.man.some(m => m.k === 'ring' && m.s < z.s0 + 9 && m.end > z.s0 && (m.a > .8 || m.a < -2.6)) ? N(z) - 1 : 0;
+  const nn = new Uint8Array(n); for (const z of S) for (let x = I(z.s0); x <= I(z.s1); x++) nn[x] = N(z);
+  let v = 0; for (let x = 0; x < n; x++) { if (x && nn[x] !== nn[x - 1]) v = nn[x] > nn[x - 1] ? v > 0 && tg[x] === nn[x] - 1 ? v + nn[x] - nn[x - 1] : v : Math.min(v, nn[x] - 1); v = cut[x] ? 0 : v + Math.max(-.06, Math.min(.06, tg[x] - v)); o[x] = v; } return o;
+}
+function lanes(R) {
+  const n = Math.max(2, Math.ceil(R.L / STEP) + 1), me = [], op = [], LI = which(R, n);
+  for (let i = 0; i < n; i++) { const s = Math.min(R.L, i * STEP), q = onRoute(s, R), o = q.w / 2 - (Math.min(q.n - 1, LI[i]) + .5) * q.m / q.n, v = q.one ? 0 : q.m / 2; me.push([q.x - q.dy * o, q.y + q.dx * o]); op.push([q.x + q.dy * v, q.y - q.dx * v]); }
+  const soft = P => { for (let k = 0; k < 4; k++) { const Q = P.map(p => [p[0], p[1]]); for (let i = 1; i < P.length - 1; i++) { P[i][0] = (Q[i - 1][0] + Q[i][0] + Q[i + 1][0]) / 3; P[i][1] = (Q[i - 1][1] + Q[i][1] + Q[i + 1][1]) / 3; } } return P; };
+  R.mid = soft(Array.from({ length: n }, (_, i) => { const q = onRoute(Math.min(R.L, i * STEP), R); return [q.x, q.y]; })); R.lane = soft(me); soft(op);
+  // where I drive across the oncoming carriageway
+  R.cross = []; for (const e of R.of.keys()) { let a = 1e9, b = -1; for (let s = 0; s <= R.L; s += 5) { const q = onRoute(s, R); if (q.x < e.bb[0] - 9 || q.x > e.bb[2] + 9 || q.y < e.bb[1] - 9 || q.y > e.bb[3] + 9) continue; for (let i = 1; i < e.p.length; i++) { const u = e.p[i - 1], v = e.p[i], X = v[0] - u[0], Y = v[1] - u[1], t = Math.max(0, Math.min(1, ((q.x - u[0]) * X + (q.y - u[1]) * Y) / (X * X + Y * Y || 1))); if (hyp(q.x - u[0] - t * X, q.y - u[1] - t * Y) < 5) { a = Math.min(a, s); b = Math.max(b, s); break; } } } if (b >= 0) R.cross.push([e, a - 24, b + 24]); }
+  // stretches of two-way road, with a gap through each turn
+  for (const m of R.man) hard(m, R);
+  R.half = []; let run = null; const gap = new Uint8Array(n); for (const m of R.man) if (m.k !== 'end' && m.k !== 'on') for (let i = Math.max(0, Math.floor((m.s - 5) / STEP)); i <= Math.min(n - 1, Math.ceil((Math.max(m.end || m.s, m.s) + 5) / STEP)); i++) if (Math.abs(m.a || 0) > .5 || m.k === 'ring') gap[i] = 1;
+  for (let i = 0; i < n; i++) { const q = onRoute(Math.min(R.L, i * STEP), R), ok = !q.one && !gap[i], hw = 2 * (q.w - q.m); if (!ok) { run = null; continue; } if (!run || run.w !== hw) { const c = run && run.p[run.p.length - 1]; run = { w: hw, a: i, b: i, p: c ? [c] : [], j: !!c }; if (c) R.half[R.half.length - 1].jn = true; R.half.push(run); } run.p.push(op[i]); run.b = i; }
+}
+// one-way streets that come towards you at each junction of the route
+function noEntry(R) {
+  const out = [], done = new Set();
+  R.segs.slice(0, -1).forEach(z => { for (const e of inc.get(endN(z.d)) || []) if (!R.ids.has(e.i) && !done.has(e.i) && e.L > 6) { done.add(e.i); const l = Math.min(e.L, 60), p = []; for (let t = 0; t <= l; t += 3) { const q = at(e, 1, t); p.push([q.x, q.y]); } const m = at(e, 1, Math.min(e.L * .6, 15)); out.push({ s: z.s1, x: m.x, y: m.y, p, c: e.c, w: z.e.w, ew: e.w }); } });
+  return out;
+}
+const nm = e => names[e.n];
+// on a divided road, find the oncoming carriageway to the right of the route
+function opposite(R, s, e, edge) {
+  const p = onRoute(s, R); let best = null, bd = 50;
+  for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const id of grid.get((Math.floor(p.x / CELL) + i) + ',' + (Math.floor(p.y / CELL) + j)) || []) {
+    const f = E[id]; if (!f.one || f.ring || f.link || f.n !== e.n) continue;
+    if (p.x < f.bb[0] - 55 || p.x > f.bb[2] + 55 || p.y < f.bb[1] - 55 || p.y > f.bb[3] + 55) continue;
+    for (let m = 1; m < f.p.length; m++) { const u = f.p[m - 1], v = f.p[m], a = (u[0] - p.x) * p.dx + (u[1] - p.y) * p.dy, b = (v[0] - p.x) * p.dx + (v[1] - p.y) * p.dy; if (a > 4 && b > 4 || a < -4 && b < -4) continue; const k = a === b ? 0 : Math.max(0, Math.min(1, a / (a - b))), x = u[0] + (v[0] - u[0]) * k, y = u[1] + (v[1] - u[1]) * k, right = (x - p.x) * p.dy - (y - p.y) * p.dx, l = hyp(v[0] - u[0], v[1] - u[1]) || 1; if (right > 4 && right < bd && ((v[0] - u[0]) * p.dx + (v[1] - u[1]) * p.dy) / l < -.7) bd = right, best = edge ? f : [x, y]; }
+  }
+  return best;
+}
+function manoeuvres(R, rough) {
+  const S = R.segs, raw = [];
+  const nextName = i => { for (let j = i, l = 0; j < S.length && l < 150; l += S[j].e.L, j++) if (!S[j].e.ring && nm(S[j].e)) return nm(S[j].e); return ''; };
+  for (let i = 1; i < S.length; i++) {
+    const p = S[i - 1], q = S[i], n = endN(p.d);
+    if (q.e.ring && !p.e.ring) {
+      let j = i, ex = 0;
+      for (; j < S.length && S[j].e.ring; j++) { const m = endN(S[j].d); if (j === S.length - 1) break; if ((outE.get(m) || []).some(x => !E[x >> 1].ring)) ex++; }
+      if (j >= S.length || S[j].e.ring) break;
+      raw.push({ k: 'ring', s: q.s0, end: S[j].s0, ex: Math.max(1, ex), a: wrap(outB(S[j].d) - inB(p.d)), n: nextName(j), to: S[j].e }); i = j; continue;
+    }
+    const outs = (outE.get(n) || []).filter(x => x >> 1 !== p.d >> 1), a = wrap(outB(q.d) - inB(p.d));
+    let deg = outs.length;
+    if (Math.abs(a) > .6 && (deg > 1 || nm(q.e) !== nm(p.e))) raw.push({ k: 'turn', s: q.s0, end: q.s0, a, n: nextName(i), to: q.e, i, sg: sig.has(n) });
+    else if (deg > 1 && (q.e.link && !p.e.link || q.e.link && p.e.link)) { const o = outs.find(x => x !== q.d); const side = wrap(outB(q.d) - outB(o)) < 0 ? 'lijevo' : 'desno'; raw.push({ k: 'fork', s: q.s0, end: q.s0, a: side === 'lijevo' ? -.5 : .5, side, n: nextName(i), to: q.e }); }
+    else if (p.e.link && q.e.c === 0 && !q.e.link) raw.push({ k: 'merge', s: q.s0, end: q.s0, a: 0, n: nextName(i), to: q.e });
+    else if (p.e.one && !q.e.one) {
+      let b = 0, f = 0; for (let j = i - 1; j >= 0 && S[j].e.one && !S[j].e.ring; j--) b += S[j].s1 - S[j].s0; for (let j = i; j < S.length && !S[j].e.one; j++) f += S[j].s1 - S[j].s0;
+      if (b > 120 && f > 80) raw.push({ k: 'two', s: q.s0, end: q.s0, a: 0, n: nm(q.e), to: q.e });
+    }
+  }
+  // crossing a divided road is two short turns in the data: join them
+  const out = [];
+  for (const m of raw) {
+    const l = out[out.length - 1];
+    if (l && l.k === 'turn' && m.k === 'turn' && m.s - l.end < 32) { l.a += m.a; l.end = m.s; l.n = m.n; l.to = m.to; l.sg = l.sg || m.sg; if (Math.abs(l.a) < .5) out.pop(); }
+    else out.push(m);
+  }
+  // the road entered: is it two-way just after the turn?
+  for (const m of out) { const z = S.find(z => m.end + 12 < z.s1) || S[S.length - 1]; m.two = !z.e.one; m.lim = limit(z.e); if (!rough && m.k === 'turn' && z.e.one) m.dual = opposite(R, m.end + 20, z.e); }
+  out.push({ k: 'end', s: R.L, end: R.L, a: 0, n: '' });
+  return out;
+}
+const oen = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth'];
+const ord = ['', 'prvi', 'drugi', 'treći', 'četvrti', 'peti', 'šesti', 'sedmi', 'osmi'];
+// plain words: [what to do, street, one short hint]
+// which side of the road the house stands on
+function door() { const R = route && (route.whole || route); if (!R || !B || !B.st || R.L < 12) return ''; const q = onRoute(R.L - 1, R), p = onRoute(R.L - 9, R), X = q.x - p.x, Y = q.y - p.y, c = (X * (B.y - q.y) - Y * (B.x - q.x)) / (hyp(X, Y) || 1); return Math.abs(c) < 5 ? '' : T(c > 0 ? 'S lijeve strane' : 'S desne strane'); }
+function text(m) {
+  if (m.k === 'end') return [T('Stigao si'), door(), T('Parkiraj uz lijevi rub.')];
+  if (m.k === 'on') return [T('Vozi ravno'), nm(m.to || route.segs[route.segs.length - 1].e), T('Drži se uz lijevi rub.')];
+  if (m.k === 'ring') return [lang === 'en' ? `Roundabout, ${oen[m.ex] || m.ex + 'th'} exit` : `Kružni tok, ${ord[m.ex] || m.ex + '.'} izlaz`, m.n, T('Propusti aute koji su već unutra.')];
+  if (m.k === 'fork') return [lang === 'en' ? 'Keep ' + (m.side === 'desno' ? 'right' : 'left') : `Drži se ${m.side}`, m.n, T('Prati znakove.')];
+  if (m.k === 'merge') return [T('Uključi se u promet'), m.n, T('Auti dolaze s tvoje desne strane.')];
+  if (m.k === 'two') return [T('Ostani lijevo'), m.n, T('Od sada ti auti dolaze ususret.')];
+  if (Math.abs(m.a) > 2.6) return [T('Okreni se udesno'), m.n, T('Samo ako znak dopušta.')];
+  if (m.a > 0) return [T('Skreni desno'), m.n, m.dual ? T('Propusti aute, pa uđi u dalji kolnik.') : T('Propusti aute iz suprotnog smjera.')];
+  return [T('Skreni lijevo'), m.n, m.dual ? T('Uđi u bliži kolnik.') : T('Drži se uz lijevi rub.')];
+}
+const spoken = m => text(m).filter(Boolean).join('. ');
+function icon(m) {
+  const s = 'fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"', L = Math.sin(m.a), C = Math.cos(m.a);
+  if (m.k === 'end') return `<path d="M14 42V8h22l-6 8 6 8H14" ${s}/>`;
+  if (m.k === 'go' || m.k === 'on') return `<path d="M24 42V8M12 20 24 8l12 12" ${s}/>`;
+  if (m.k === 'two') return `<path d="M15 42V10m-7 8 7-8 7 8M34 6v32m-7-8 7 8 7-8" ${s.replace('"5"', '"4"')}/>`;
+  if (m.k === 'merge') return `<path d="M30 42V8m-8 8 8-8 8 8M12 40c0-10 16-10 18-20" ${s.replace('"5"', '"4"')}/>`;
+  const x = 24 + 17 * L, y = 22 - 15 * C, h = Math.atan2(L, -C), q = (d) => `${(x - 10 * Math.cos(Math.atan2(-C, L) + d)).toFixed(1)} ${(y - 10 * Math.sin(Math.atan2(-C, L) + d)).toFixed(1)}`; void h;
+  const head = `M${q(.6)} L${x.toFixed(1)} ${y.toFixed(1)} L${q(-.6)}`;
+  if (m.k === 'ring') { const p = r => `${(24 + r * L).toFixed(1)} ${(22 - r * C).toFixed(1)}`; const e = [24 + 20 * L, 22 - 20 * C], hd = d => `${(e[0] - 7 * Math.sin(m.a + d)).toFixed(1)} ${(e[1] + 7 * Math.cos(m.a + d)).toFixed(1)}`; return `<circle cx="24" cy="22" r="8" ${s.replace('"5"', '"4"')}/><path d="M24 45V31M${p(9)}L${p(20)}M${hd(.75)}L${p(20)}L${hd(-.75)}" ${s.replace('"5"', '"4"')}/>`; }
+  return `<path d="M24 44V22L${x.toFixed(1)} ${y.toFixed(1)} ${head}" ${s}/>`;
+}
+const dist = (u, k = KR) => { const d = u * k; return d >= 1000 ? (d < 1e5 ? (d / 1000).toFixed(1).replace('.', lang === 'en' ? '.' : ',') : Math.round(d / 1000)) + ' km' : Math.max(0, Math.round(d / 10) * 10) + ' m'; };
+const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+
+let shA = null;
+function view(v) { document.body.classList.remove('mini');
+  const sh = $('sheet'), h0 = sh.offsetHeight; if (shA) shA.cancel(); document.body.dataset.view = v; sh.scrollTop = 0; if (META && !sim) { draw(); setTimeout(draw, 460); } if (calm || v === 'drive' || !h0) return;
+  requestAnimationFrame(() => { const h1 = sh.offsetHeight; if (h1 && h0 !== h1) shA = sh.animate([{ height: h0 + 'px' }, { height: h1 + 'px' }], { duration: 420, easing: 'cubic-bezier(.22,1,.3,1)' }); });
+}
+let alts = [];
+let job = 0, isle = false;
+async function compute() {
+  const my = ++job; route = null; alts = []; $('steps').innerHTML = ''; $('opts').textContent = ''; $('go').disabled = true; $('none').hidden = true; $('gow').hidden = $('dets').hidden = true; view('route'); fields(); $('busy').hidden = false; draw();
+  const live = () => my === job;
+  try {
+    await full; if (!live()) return; await rebase(A); if (!live()) return; const D = hyp(A.x - B.x, A.y - B.y), near = D < 32000;
+    await ensure(near ? tilesIn(Math.min(A.x, B.x) - 2500, Math.min(A.y, B.y) - 2500, Math.max(A.x, B.x) + 2500, Math.max(A.y, B.y) + 2500) : [...around(A, 5000), ...around(B, 5000)]); if (!live()) return;
+    const same = (p, q) => { let t = 0; for (const z of q.segs) if (p.ids.has(z.d >> 1)) t += z.s1 - z.s0; return t / Math.max(p.L, q.L); }; let a, b, e = null; const add = (r, max) => { if (r && r.L >= 5 && alts.every(o => same(o, r) < max)) { alts.push(r); return r; } }, mins = o => Math.max(1, Math.round(o.t / 60)), rest = () => new Promise(r => setTimeout(r));
+    for (const m of [0, 15000, 45000]) { if (m) { await ensure([...around(A, m), ...around(B, m)]); if (!live()) return; } a = snap(A.x, A.y, A.exact, null, A.st); b = snap(B.x, B.y, B.exact, null, B.st); if (!a || !b || a.e === b.e && Math.abs(a.s - b.s) < 15) { if (a && b) break; continue; } e = add(makeRoute(a, b, true), 1.1); if (e) break; }
+    isle = !e && (!a || !b);
+    if (e) {
+      await rest(); if (!live()) return; const f = makeRoute(a, b, false); add(f, f && mins(f) < mins(e) ? .97 : .72);
+      for (const k of e.long ? [2.2] : [1.6, 2.6]) { if (alts.length > 2) break; await rest(); if (!live()) return; const pen = new Set(alts.flatMap(o => [...o.ids])); pen.k = k; const r = makeRoute(a, b, true, pen); if (r && r.t < e.t * 1.7 + 120 && r.L < e.L * 1.8 + 500) add(r, .72); }
+      const best = alts.reduce((p, o) => mins(o) < mins(p) ? o : p, e);
+      for (const r of alts) { if (r === e) { r.name = best === e ? 'Najlakša i najbrža' : 'Najlakša'; continue; } if (r === best) { r.name = 'Najbrža'; continue; }
+        const w = {}; for (const z of r.segs) if (nm(z.e) && alts.every(o => o === r || !o.ids.has(z.d >> 1))) w[nm(z.e)] = (w[nm(z.e)] || 0) + z.s1 - z.s0; const n = Object.entries(w).sort((p, q) => q[1] - p[1])[0]; r.via = n && n[0]; r.name = 'Druga ruta'; }
+    }
+  } catch (e) { console.error(e); if (live()) { $('busy').hidden = true; $('none').hidden = false; $('none').textContent = T('Karta se nije učitala. Provjeri internet i pokušaj ponovno.'); } return; }
+  $('busy').hidden = true; $('gow').hidden = $('dets').hidden = !alts.length; $('none').hidden = !!alts.length; $('none').textContent = T(isle ? 'Do ovog mjesta ne vodi cesta s kopna. Možda ide trajekt.' : 'Ovdje nema rute. Promijeni polazak ili odredište.');
+  if (!alts.length) return draw();
+  if (A.n !== 'Moja lokacija') try { const [la, lo] = [latOf(A.y), (A.x + OX) / RE + 153.10]; localStorage.setItem('left-from2', JSON.stringify({ n: A.n, la, lo, exact: A.exact, st: A.st })); } catch { }
+  options(); pickRoute(alts[0], true);
+}
+function options() {
+  $('opts').textContent = ''; alts.forEach(o => { const c = o.man, R = c.filter(m => m.k === 'turn' && m.a > 0).length, K = c.filter(m => m.k === 'ring').length, b = document.createElement('button'), pl = (n, a, b, c) => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? a : n % 10 > 1 && n % 10 < 5 && (n % 100 < 12 || n % 100 > 14) ? b : c), x = lang === 'en' ? [R + (R === 1 ? ' right turn' : ' right turns'), K ? K + (K === 1 ? ' roundabout' : ' roundabouts') : '', o.pts.some(p => p.mw) ? 'motorway' : ''].filter(Boolean).join(' · ') : [pl(R, 'desno skretanje', 'desna skretanja', 'desnih skretanja'), K ? pl(K, 'kružni tok', 'kružna toka', 'kružnih tokova') : '', o.pts.some(p => p.mw) ? 'autocesta' : ''].filter(Boolean).join(' · ');
+    b.type = 'button'; b.className = 'opt'; b.innerHTML = `<span><b>${esc(o.via ? T('Preko ') + o.via : T(o.name))}</b><span>${x}</span></span><span class="tm"><b>${hours(o.t)}</b><span>${dist(o.km, 1)}</span></span>`; b.onclick = () => pickRoute(o); o.btn = b; $('opts').append(b); });
+}
+const hours = t => { const m = Math.max(1, Math.round(t / 60)); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + (m % 60 ? m % 60 + ' min' : ''); };
+function pickRoute(o, fresh) {
+  route = o; for (const a of alts) a.btn.setAttribute('aria-pressed', a === o); $('go').disabled = false;
+  $('steps').innerHTML = o.man.slice(0, 120).map((m, i) => { const [t, n] = text(m); return `<li><button data-i="${i}"><svg viewBox="0 0 48 48">${icon(m)}</svg><span><b>${esc(t)}</b><span class="soft">${esc(n)}</span></span><span class="soft">${dist(m.s)}</span></button></li>`; }).join('');
+  setGoal(); requestAnimationFrame(() => fitRoute()); drawIn(); draw();
+}
+// smooth camera move, and the route draws itself in
+function glide(to) {
+  if (hyp(to.x - cam.x, to.y - cam.y) * Math.max(cam.z, to.z) > 9000) cam = { ...to, z: to.z * .8 };
+  const id = ++fly, a = { ...cam }, t0 = performance.now(), ms = calm || !moved0 ? 1 : 750; moved0 = true;
+  const f = now => { if (id !== fly || sim) return; const t = Math.min(1, (now - t0) / ms), k = ease(t); cam = { x: a.x + (to.x - a.x) * k, y: a.y + (to.y - a.y) * k, z: a.z * (to.z / a.z) ** k, r: wrap(a.r + wrap(to.r - a.r) * k) }; paint(); if (t < 1) requestAnimationFrame(f); };
+  requestAnimationFrame(f);
+}
+let moved0 = false;
+const soften = o => { o.t = performance.now(); };
+function drawIn() { if (calm) { grow = 1; return; } const t0 = performance.now() + 250, me = route; grow = 0; const f = now => { if (route !== me) return; grow = ease(Math.max(0, Math.min(1, (now - t0) / 1000))); draw(); if (grow < 1) requestAnimationFrame(f); }; requestAnimationFrame(f); }
+const homeView = () => { const c = A || (() => { const [x, y] = toXY(-28.02, 153.41); return { x, y }; })(); return [{ x: c.x - 6500, y: c.y - 8500 }, { x: c.x + 6500, y: c.y + 8500 }]; };
+function fitRoute() {
+  vw = cv.clientWidth; vh = cv.clientHeight; room();
+  const P = route ? (alts.length ? alts.flatMap(o => o.pts) : route.pts) : homeView(); let b = [1e9, 1e9, -1e9, -1e9]; for (const p of P) b = [Math.min(b[0], p.x), Math.min(b[1], p.y), Math.max(b[2], p.x), Math.max(b[3], p.y)];
+  glide({ x: (b[0] + b[2]) / 2, y: (b[1] + b[3]) / 2, r: 0, z: Math.max(.00025, Math.min(3, .84 * Math.min((vw - pl - (pl ? 40 : 110)) / (b[2] - b[0] + 50), (vh - pb - 60) / (b[3] - b[1] + 50)))) });
+}
+
+/* ---------- drawing ---------- */
+// themes: a few colours each, the rest is mixed from them. Red always means "not your side".
+const hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)), mix = (a, b, t) => '#' + hex(a).map((v, i) => Math.round(v + (hex(b)[i] - v) * t).toString(16).padStart(2, '0')).join('');
+const THEMES = {
+  navy: { n: 'Tamno plava', me: '#5cb3ff', btn: '#2b7bf3', land: '#1c2d38', sea: '#0f4377', road: '#4a5673', roof: '#33405b', park: '#28664b', wood: '#1f5441', sand: '#6b6249', low: '#3f4d6c', high: '#7f95bf', card: '#151c2b', opp: '#ff5248' }
+};
+const rgba = (c, a) => { const [x, y, z] = hex(c); return `rgba(${x},${y},${z},${a})`; };
+const C = {}; let theme = 'navy';
+let leafy = null; const toned = new Map();
+function setTheme(k) {
+  const t = THEMES[k] || THEMES.navy, L = !!t.light, day = false, ink = L ? '#16181d' : '#ffffff', D = '#000000'; theme = THEMES[k] ? k : 'navy';
+  Object.assign(C, { land: t.land, sea: t.sea, road: t.road, big: L ? '#ffdc84' : mix(t.road, ink, .1), edge: L ? '#b7bda9' : mix(t.land, D, .38), low: t.low, bigLow: t.high, ink: L ? '#2b3039' : mix(t.land, ink, .9), halo: L ? '#ffffff' : mix(t.land, D, .3), alt: L ? '#93a5c4' : '#6d83ab', arrow: L ? '#8a93a3' : '#a9b7d0', line: L ? '#a3a8b2' : '#c3cde0', me: t.me, meD: mix(t.me, D, .35), opp: t.opp, no: mix(t.road, t.opp, L ? .55 : .62), rim: mix(t.roof, '#ffffff', L ? .9 : .16), lr: L ? '#1f9db3' : '#4fb3c4', lawn: mix(t.land, t.park, .36), shore: mix(t.sea, '#7cc4ff', .22), roofs: day ? ['#e3b088', '#f3e9d6', '#bccfdc', '#d6bfa2', '#93b3c9', '#ecd193', '#f7f4ec'] : ['#56617c', '#4f5d7b', '#4c6280', '#5f627a', '#4a5b7a', '#54677e', '#525c7e'], walls: day ? ['#fbf3e2', '#f4e5cc', '#eef1ef', '#f8eddc'] : ['#3d4964', '#414a63', '#3a4a64', '#404760'], tall: day ? ['#d5e6f2', '#f5e6cd', '#c3dbea', '#efd9c0', '#e2e8ea'] : ['#3f5880', '#46557c', '#3c5c80', '#4c587d', '#425c88'], glass: day ? '#5e9dc8' : '#16263f', lines: '#dfe6f3b0', lamp: '#ffd27a', day, rail: mix(t.land, L ? D : ink, .25), green: [t.park, t.wood, t.sand, mix(t.park, '#ffffff', .14), L ? '#f6ebd3' : mix(t.land, t.sand, .22), L ? '#f7dfb9' : mix(t.land, '#d9a24e', .15)], tree: [mix(t.wood, D, L ? .12 : .3), mix(t.park, L ? D : '#ffffff', L ? .1 : .06), mix(t.park, '#ffffff', L ? .25 : .24)], tube: L ? '#a9a598' : '#5a6a8c', bore: L ? '#e4e0d6' : '#232c40', deck: L ? '#ffffff' : mix(t.road, ink, .1), deckBig: L ? '#ffd46c' : mix(t.road, ink, .18), wallTop: L ? '#b4ae9f' : mix(t.road, ink, .38), pier: L ? '#8f8a7d' : mix(t.land, D, .55), roof: t.roof, roof2: L ? '#f6f3ec' : mix(t.roof, ink, .09), wall: mix(t.roof, D, L ? .1 : .2), wall2: mix(t.roof, D, L ? .17 : .36), light: L });
+  const S = document.documentElement.style, V = { '--solid': t.card, '--ink': ink, '--soft': L ? '#5b626e' : mix(t.land, ink, .66), '--fill': L ? '#0f172a0f' : '#ffffff14', '--line': L ? '#0f172a1a' : '#ffffff17', '--blue': t.me, '--btn': t.btn, '--good': t.btn, '--land': t.land, '--road': L ? '#ffffff' : t.road, '--roof': t.roof, '--on': '#ffffff', '--off': L ? '#b6bcc6' : mix(t.land, ink, .3), '--opp': t.opp };
+  for (const k in V) S.setProperty(k, V[k]); S.colorScheme = L ? 'light' : 'dark';
+  leafy = grain.w = null; toned.clear();
+}
+const keep = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { return null; } };
+const lonOf = x => (x + OX) / RE + 153.10;
+
+// how high the sun stands over the middle of the map right now (degrees)
+function sunUp(la, lo, t = Date.now()) { const d = t / 864e5 - 10957.5, r = PI / 180, m = (357.529 + .98560028 * d) * r, l = (280.459 + .98564736 * d + 1.915 * Math.sin(m) + .02 * Math.sin(2 * m)) * r, e = 23.439 * r, dec = Math.asin(Math.sin(e) * Math.sin(l)), ra = Math.atan2(Math.cos(e) * Math.sin(l), Math.cos(l)), H = (280.46062 + 360.98564737 * d + lo) * r - ra; return Math.asin(Math.sin(la * r) * Math.sin(dec) + Math.cos(la * r) * Math.cos(dec) * Math.cos(H)) / r; }
+C.night = true; setTheme('navy');
+function glassy(v) { const S = document.documentElement.style, k = v / 100; S.setProperty('--ga', Math.round(98 - 48 * k) + '%'); S.setProperty('--gb', (34 - 14 * k).toFixed(1) + 'px'); S.setProperty('--gd', (1 - .3 * k).toFixed(2)); S.setProperty('--gt', (.75 * k).toFixed(2)); S.setProperty('--gv', v + '%'); }
+{ const v = keep('left-glass'), n = v === null ? 60 : Math.max(0, Math.min(100, +v || 0)); $('glass').value = n; glassy(n); $('glass').oninput = e => { glassy(+e.target.value); keep('left-glass', e.target.value); }; }
+const FONT = '-apple-system,BlinkMacSystemFont,system-ui,"Segoe UI",Roboto,sans-serif';
+let vw, vh, queued = false, painted = 0, crisp = 0;
+// texture: treetops in the forest, tufts on grass, ripples on water; made once per theme, repeats every 128 m
+function grain() {
+  const make = f => { const S = 512, e = document.createElement('canvas'); e.width = e.height = S; const x = e.getContext('2d'); let q = 7; const R = () => (q = q * 16807 % 2147483647) / 2147483647; f(x, R, (X, Y, r, d) => { for (const a of [-S, 0, S]) for (const b of [-S, 0, S]) if (X + a > -r && X + a < S + r && Y + b > -r && Y + b < S + r) d(X + a, Y + b); }, S); const P = g.createPattern(e, 'repeat'); P.setTransform(new DOMMatrix().scale(.3)); return P; };
+  const soft = (n, r0, r1, cols) => make((x, R, wrap, S) => { for (let i = 0; i < n; i++) { const r = r0 + R() * (r1 - r0), c = cols[i % cols.length]; wrap(R() * S, R() * S, r, (X, Y) => { const G = x.createRadialGradient(X, Y, 0, X, Y, r); for (let q = 0; q <= 4; q++) G.addColorStop(q / 4, rgba(c[0], c[1] * (1 - ease(q / 4)))); x.fillStyle = G; x.beginPath(); x.arc(X, Y, r, 0, 7); x.fill(); }); } });
+  grain.w = soft(300, 26, 62, [['#0c3327', .5], ['#4d9a6c', .3], ['#0f3a2c', .42], ['#3a8460', .34]]);
+  grain.p = soft(46, 70, 170, [['#6cc48a', .17], ['#123f2e', .24]]);
+  grain.s = soft(34, 80, 190, [['#4f9be0', .16], ['#051d3a', .2]]);
+}
+function draw() { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; paint(); }); } }
+// the map is centred in the part of the screen the card leaves free
+let pl = 0, pb = 0, blds = new Map(), trees = new Map(), sites = [], siteTop = [], grow = 1, fly = 0;
+const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, ease = t => t < .5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+// phone held sideways: cards stand on the left, the road gets the right side
+const broad = () => flat() ? 400 : innerWidth;
+const flat = () => innerHeight <= 520 && innerWidth > innerHeight, SW = 344, fx = () => flat() ? (innerWidth + SW) / 2 : innerWidth / 2, fy = () => innerHeight * (flat() ? .74 : .62);
+const cx0 = () => (vw + (sim ? 0 : pl)) / 2, cy0 = () => sim ? 1200 : (vh - pb) / 2;
+function room() { const b = $('sheet').getBoundingClientRect(), m = innerWidth <= 600; pl = m ? 0 : b.width + 16; pb = m ? Math.min($('sheet').offsetHeight, vh * .7) + 8 : 0; }
+function scr(x, y) { const X = (x - cam.x) * cam.z, Y = -(y - cam.y) * cam.z, c = Math.cos(cam.r), s = Math.sin(cam.r); return [cx0() + X * c + Y * s, cy0() - X * s + Y * c]; }
+function prj(x, y) {
+  const [u, v] = scr(x, y); if (!sim) return [u, v, 1]; const t = sim.tilt * PI / 180, d = v - 1200, k = 900 / (900 - d * Math.sin(t));
+  return [fx() + (u - vw / 2) * k, fy() + d * Math.cos(t) * k, d * Math.sin(t) > 860 ? 0 : k];
+}
+function wor(px, py) { const X = px - cx0(), Y = py - cy0(), c = Math.cos(cam.r), s = Math.sin(cam.r); return [cam.x + (X * c - Y * s) / cam.z, cam.y - (X * s + Y * c) / cam.z]; }
+function chev(x, y, dx, dy, k) { g.moveTo(x - dx * k - dy * k * .8, y - dy * k + dx * k * .8); g.lineTo(x, y); g.lineTo(x - dx * k + dy * k * .8, y - dy * k - dx * k * .8); }
+// bends are drawn as curves, never as corners
+function trace(p, flat) {
+  g.moveTo(p[0][0], p[0][1]); if (flat || p.length < 3) { for (let i = 1; i < p.length; i++) g.lineTo(p[i][0], p[i][1]); return; }
+  for (let i = 1; i < p.length - 1; i++) { const [ax, ay] = p[i - 1], [x, y] = p[i], [bx, by] = p[i + 1], la = hyp(ax - x, ay - y) || 1, lb = hyp(bx - x, by - y) || 1, d = Math.min(11, la / 2, lb / 2); g.lineTo(x + (ax - x) * d / la, y + (ay - y) * d / la); g.quadraticCurveTo(x, y, x + (bx - x) * d / lb, y + (by - y) * d / lb); }
+  const l = p[p.length - 1]; g.lineTo(l[0], l[1]);
+}
+// polyline moved sideways; off > 0 is LEFTWISE of travel
+function side(pts, off) {
+  return pts.map((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = hyp(b.x - a.x, b.y - a.y) || 1, o = typeof off === 'function' ? off(p) : off; return [p.x - (b.y - a.y) / l * o, p.y + (b.x - a.x) / l * o]; });
+}
+// everything you must not drive on, in the road's own shape: solid colour, so overlaps never show, soft at the ends
+function softRed(p, w, fs, fe, H) {
+  const cu = [0]; for (let i = 1; i < p.length; i++) cu.push(cu[i - 1] + hyp(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1])); const L = cu[cu.length - 1]; if (L < 2) return; fs = Math.min(fs, L * .45); fe = Math.min(fe, L * .45); const fs0 = fs, fe0 = fe;
+  const at2 = t => { let i = 1; while (i < cu.length - 1 && cu[i] < t) i++; const f = (t - cu[i - 1]) / (cu[i] - cu[i - 1] || 1); return [p[i - 1][0] + (p[i][0] - p[i - 1][0]) * f, p[i - 1][1] + (p[i][1] - p[i - 1][1]) * f]; }, cut = (a, b) => [at2(a), ...p.filter((q, i) => cu[i] > a + .01 && cu[i] < b - .01), at2(b)];
+  let K = []; for (const h of H || []) { let d = 1e9, t = 0; for (let i = 1; i < p.length; i++) { const u = p[i - 1], v = p[i], X = v[0] - u[0], Y = v[1] - u[1], f = Math.max(0, Math.min(1, ((h.x - u[0]) * X + (h.y - u[1]) * Y) / (X * X + Y * Y || 1))), e = hyp(h.x - u[0] - f * X, h.y - u[1] - f * Y); if (e < d) d = e, t = cu[i - 1] + (cu[i] - cu[i - 1]) * f; } if (d < h.r + h.f + w / 2) K.push({ x: h.x, y: h.y, r: h.r, f: h.f, t }); }
+  K.sort((a, b) => a.t - b.t); for (let i = 1; i < K.length;) { const a = K[i - 1], b = K[i]; if (b.t - a.t < a.r + b.r + a.f + b.f) { const d = hyp(b.x - a.x, b.y - a.y); K.splice(i - 1, 2, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, r: Math.max(a.r, b.r) + d / 2, f: Math.max(a.f, b.f), t: (a.t + b.t) / 2 }); } else i++; }
+  for (const k of K) { if (fs && k.t - k.r - k.f < fs) { if (k.t < 26) { k.r = Math.max(k.r, k.t); fs = 0; } else fs = Math.max(0, k.t - k.r - k.f); } if (fe && L - k.t - k.r - k.f < fe) { if (L - k.t < 26) { k.r = Math.max(k.r, L - k.t); fe = 0; } else fe = Math.max(0, L - k.t - k.r - k.f); } }
+  g.lineWidth = w; const seg = (a, b, col) => { if (b - a < .05) return; const q = cut(a, b); g.beginPath(); trace(q); g.strokeStyle = col(q[0], q[q.length - 1]); g.stroke(); }, fill = (k, x, y) => { for (let i = 0; i <= 8; i++) k.addColorStop(i / 8, rgba(C.no, x + (y - x) * ease(i / 8))); return k; }, G = (x, y) => (a, b) => fill(g.createLinearGradient(a[0], a[1], b[0], b[1]), x, y);
+  if (fe0) fe = Math.max(fe, Math.min(12, L * .35)); if (fs0) fs = Math.max(fs, Math.min(12, L * .35));
+  const av = t => { const q = at2(t); return Math.min(1, ...K.map(k => ease(Math.max(0, Math.min(1, (hyp(q[0] - k.x, q[1] - k.y) - k.r) / k.f))))); };
+  g.lineCap = 'butt'; if (fs) seg(0, fs + .3, G(0, av(fs))); if (fe) seg(L - fe - .3, L, G(av(L - fe), 0)); g.lineCap = K.length || fs || fe ? 'butt' : 'round';
+  let a = fs; K.forEach((k, i) => { const b = i + 1 < K.length ? (k.t + k.r + K[i + 1].t - K[i + 1].r) / 2 : L - fe; seg(a, b + (i + 1 < K.length ? .3 : 0), () => fill(g.createRadialGradient(k.x, k.y, k.r, k.x, k.y, k.r + k.f), 0, 1)); a = b; }); if (!K.length) seg(fs, L - fe, () => C.no); g.lineCap = 'round';
+}
+// where the red has to open: over my way across the oncoming lanes, and at the mouth of every street I must not enter
+function holes(R) {
+  if (R.hx) return R.hx; const M = R.mid, N = M.length, pt = s => M[Math.max(0, Math.min(N - 1, Math.round(s / STEP)))];
+  R.hx = R.cross.map(([, a, b]) => { const q = pt((a + b) / 2); return { x: q[0], y: q[1], r: Math.max(3.5, Math.min(9, (b - a - 48) / 2)), f: 8 }; });
+  for (const q of R.no) { let bd = 1e9, c = q.p[0]; const lo = Math.max(0, Math.floor((q.s - 60) / STEP)), hi = Math.min(N - 1, Math.ceil((q.s + 60) / STEP)); for (let i = lo; i <= hi; i++) { const d = hyp(M[i][0] - q.p[0][0], M[i][1] - q.p[0][1]); if (d < bd) bd = d, c = M[i]; }
+    let r = (q.w + 1) / 2; for (const u of q.p) { let d = 1e9; for (let i = lo; i <= hi; i++) d = Math.min(d, hyp(M[i][0] - u[0], M[i][1] - u[1])); r = Math.max(r, hyp(u[0] - c[0], u[1] - c[1])); if (d > q.ew / 2 + q.w / 2) break; } q.h = [{ x: c[0], y: c[1], r: Math.min(r, 40), f: 14 }]; }
+  return R.hx;
+}
+const line = (P, w, c, a = 1) => { g.beginPath(); for (const p of P) trace(p); g.strokeStyle = c; g.globalAlpha = a; g.lineWidth = w; g.stroke(); g.globalAlpha = 1; };
+// tunnels lie under everything: a faint tube with dashed edges
+function bores(list, z, wd) {
+  g.lineCap = 'butt'; for (const e of list) if (e.q) for (const o of e.up) if (o.k === 2) { const w = wd(e, e.c); g.setLineDash([5 / z, 4 / z]); line([o.p], w + 2.4 / z, C.tube); g.setLineDash([]); line([o.p], w, C.bore); } g.lineCap = 'round';
+}
+// the stretch of my own route from a to b, where f says yes
+function mine(f, far = 330) {
+  const N = route.lane.length, a = sim && sim.f >= 1 ? Math.max(0, Math.floor(lo() / STEP)) : 0, b = sim && sim.ask ? Math.floor(sim.s / STEP) : sim && sim.f >= 1 ? Math.min(N - 1, Math.ceil((far > 330 ? sim.s + far : hi()) / STEP)) : Math.floor((N - 1) * grow), P = []; let c = null;
+  for (let i = a; i <= b; i++) { if (f(i)) { if (!c) P.push(c = i > a ? [route.lane[i - 1]] : []); c.push(route.lane[i]); } else c = null; } return P.filter(p => p.length > 1);
+}
+// bridges lie over everything: shadow, wall, deck, and my line again when I am the one on top
+function lift(list, z, wd, vis) {
+  const by = new Map(); for (const e of list) if (e.up) for (const o of e.up) if (o.k === 1) { const l = by.get(o.l); l ? l.push(o) : by.set(o.l, [o]); }
+  const R = route && route.lev && z >= .45 ? route : null, me = R && sim && sim.f >= 1 ? pose(sim.s) : null, now = me ? R.lev[Math.min(R.lev.length - 1, Math.floor(sim.s / STEP))] : 0, mw = Math.max(1.6, 5 / z); g.lineCap = 'butt'; g.lineJoin = 'round';
+  for (const l of [...by.keys()].sort((a, b) => a - b)) {
+    const D = by.get(l), w = o => wd(o.e, o.e.c), k = 1.1 * l;
+    // the bridge I am just passing under turns to glass, so I never lose myself
+    for (const o of D) { const near = me && l > now && !R.ids.has(o.e.i) && apart(me.x, me.y, o.p) < w(o) / 2 + 26; o.v = (o.v === undefined ? 1 : o.v) + ((near ? .34 : 1) - (o.v === undefined ? 1 : o.v)) * (sim ? .12 : 1); }
+    for (const o of D) { g.save(); g.translate(k * 1.5, -k * 1.1); line([o.p], w(o) + 1.8, '#000', (C.light ? .13 : .34) * o.v); g.restore(); }
+    for (const o of D) { const h = Math.max(.9, 1.3 / z); g.save(); g.translate(-Math.sin(cam.r) * h, -Math.cos(cam.r) * h); line([o.p], w(o) + 1.5 + 1 / z, C.pier, o.v); g.restore(); line([o.p], w(o) + 1.2 + 1.4 / z, C.wallTop, o.v); }
+    for (const o of D) line([o.p], w(o), o.e.c < 3 ? C.deckBig : C.deck, o.v);
+    if (R) { for (const o of D) if (R.of.has(o.e) && !(sim && sim.ask)) line([o.p], w(o), C.no, o.v); if (!(sim && sim.ask)) for (const h of R.half) { const P = []; let c = null; for (let i = h.a; i <= h.b; i++) { const p = h.p[i - h.a + (h.j ? 1 : 0)]; if (p && R.lev[i] === l && (!sim || Math.abs(i * STEP - sim.s - 120) < 210)) { if (!c) P.push(c = []); c.push(p); } else c = null; } for (const p of P) if (p.length > 1) line([p], h.w / 2, C.no); } }
+    if (z > 1.4) { g.setLineDash([2.6, 2.6]); for (const o of D) if (!o.e.one && !o.e.many && o.e.c < 7 && !o.e.ring) line([o.p], .28, C.line, o.v); g.setLineDash([3, 4.5]); for (const o of D) if (o.e.many && !o.e.ring) { const t = o.e.nf + o.e.nk; for (let i = 1; i < t; i++) line([beside(o.p, o.e.w / 2 - i * o.e.w / t)], !o.e.one && i === o.e.nf ? .5 : .24, C.lines, o.v); } g.setLineDash([]); }
+    if (R) { const P = mine(i => R.lev[i] === l && !R.tun[i]); if (P.length) line(P, mw, C.me); }
+  }
+  if (R) { const P = mine(i => R.und[i] || R.tun[i]); if (P.length) { g.setLineDash([Math.max(2.4, 6 / z), Math.max(1.8, 4.5 / z)]); line(P, mw * .8, C.me, .75); g.setLineDash([]); } }
+  // inside a tunnel the world above goes dark and only the tube stays lit
+  if (me) {
+    const inside = R.tun[Math.min(R.tun.length - 1, Math.floor((sim.s + 6) / STEP))]; const tn = performance.now(), el = Math.min(300, tn - (sim.dt0 || tn)); sim.dt0 = tn; sim.dark = Math.max(0, Math.min(1, (sim.dark || 0) + (inside ? el : -el) / 700));
+    if (sim.dark > .02) {
+      const m = g.getTransform(); g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = sim.dark * .8; g.fillStyle = '#060a13'; g.fillRect(0, 0, cv.width, cv.height); g.restore(); g.setTransform(m); const a = sim.dark, T0 = [];
+      for (const z0 of R.segs) if (z0.s1 > sim.s - 90 && z0.s0 < sim.s + 900 && z0.e.up) for (const o of z0.e.up) if (o.k === 2) T0.push(o); const op = []; for (const e of R.of.keys()) if (e.up && vis(e.bb)) for (const o of e.up) if (o.k === 2) op.push(o);
+      for (const S of [op, T0]) { const c = S === op ? mix('#2b3550', C.opp, .55) : '#2b3550'; for (const o of S) { const w = wd(o.e, o.e.c); line([o.p], w + 5, '#7fa6e8', .1 * a); line([o.p], w + 1.6, '#93a9d3', a); } for (const o of S) line([o.p], wd(o.e, o.e.c), c, a); }
+      g.setLineDash([4, 6]); for (const o of T0) if (o.e.c < 7) { const t = Math.max(o.e.many || !o.e.one ? o.e.nf + o.e.nk : 1, 1); for (let i = 1; i < t; i++) line([beside(o.p, o.e.w / 2 - i * o.e.w / t)], .28, '#c3cde0', a); } g.setLineDash([]); const P = mine(i => R.tun[i], 900); if (P.length) line(P, mw, C.light ? '#3d8dff' : C.me, a);
+    }
+  }
+  g.lineCap = 'round';
+}
+// which part of the route is drawn: around the car, or around the place the driver is looking at
+const lo = () => sim.free ? sim.free.s - Math.max(330, 1700 / cam.z) : sim.s - 90, hi = () => sim.free ? sim.free.s + Math.max(330, 1700 / cam.z) : sim.s + 330;
+function reds(z, vis, wd) {
+  if (!route.lane) return;
+  const q0 = sim && sim.ask && sim.ask.m.k !== 'lane';
+  if (z > 1.2) { const H = holes(route);
+    for (const q of route.no) if (!(sim && sim.ask && q.s > sim.s - 5) && (!sim || q.s > lo() && q.s < hi()) && q.p.length > 1) softRed(q.p, wd({ w: q.ew }, q.c), 0, 34, q.h);
+    if (!q0) for (const [e, [a, b]] of route.of) if (vis(e.bb)) { const Q = e.q || [e.p]; Q.forEach((p, i) => softRed(p, wd(e, e.c), a && !i ? 34 : 0, b && i === Q.length - 1 ? 34 : 0, H)); }
+  }
+  if (z >= .45) for (const h of route.half) { if (sim && (h.b * STEP < lo() || h.a * STEP > hi())) continue; if (q0 && h.b * STEP > sim.s) { const n = Math.floor(sim.s / STEP) - h.a; if (n > 2) softRed(h.p.slice(0, n), h.w / 2, h.j ? 0 : 18, 8); } else { let p = h.p, fs = h.j ? 0 : 20, fe = h.jn ? 0 : 20; if (sim) { const i = Math.max(0, Math.floor((lo()) / STEP) - h.a), k = Math.floor((hi()) / STEP) - h.a; if (i > 0) fs = 0; if (k < p.length) fe = 40; p = p.slice(i, k + 1); } if (p.length > 1) softRed(p, h.w / 2, fs, fe); } }
+}
+// rounded street corners: fill the notch between two neighbouring arms of a junction with a curve
+const corner = new Map();
+function corners(n) {
+  const A = arms.get(n) || []; if (A.length < 2) return null; const P = new Path2D(), Q = new Path2D(); let c = 0, any = false, X, Y;
+  const D = A.map(([e, k]) => { const o = at(e, k, 0), q = at(e, k, Math.min(9, e.L * .7)), l = hyp(q.x - o.x, q.y - o.y) || 1; X = o.x; Y = o.y; c = Math.max(c, e.c < 7 ? e.c : 0); return { x: (q.x - o.x) / l, y: (q.y - o.y) / l, h: e.w / 2, L: e.L, t: Math.atan2(q.y - o.y, q.x - o.x) }; }).sort((a, b) => a.t - b.t);
+  D.forEach((u, i) => { const v = D[(i + 1) % D.length]; let a = v.t - u.t; if (a <= 0) a += 2 * PI; if (u === v || a < .3 || a > 2.75) return; const s = Math.sin(a), p = (v.h + u.h * Math.cos(a)) / s, q = (u.h + v.h * Math.cos(a)) / s, R = a < 1 ? 11 : 6.5; if (p < 0 || q < 0 || p + 1 > u.L || q + 1 > v.L || p > 32) return;
+    const x = X + u.x * p - u.y * u.h, y = Y + u.y * p + u.x * u.h, ru = Math.min(R, u.L - p), rv = Math.min(R, v.L - q), bx = x + u.x * ru, by = y + u.y * ru, ex = x + v.x * rv, ey = y + v.y * rv, il = hyp(X - x, Y - y) || 1, ix = (X - x) / il * 1.6, iy = (Y - y) / il * 1.6; any = true;
+    P.moveTo(bx, by); P.quadraticCurveTo(x, y, ex, ey); P.lineTo(ex - v.y * 1.2, ey + v.x * 1.2); P.lineTo(x + ix, y + iy); P.lineTo(bx + u.y * 1.2, by - u.x * 1.2); P.closePath(); Q.moveTo(bx, by); Q.quadraticCurveTo(x, y, ex, ey); });
+  return any ? { P, Q, big: c < 3 } : null;
+}
+function paint() {
+  if (!META) return;
+  vw = cv.clientWidth; vh = cv.clientHeight; const t0 = performance.now(), D = devicePixelRatio || 1, moving = !sim && t0 - painted < 90; painted = t0;
+  // every dot of the screen is used; only while the finger moves the map it is drawn a little lighter, then sharp again
+  const dpr = Math.min(D, Math.sqrt(14e6 / (vw * vh)), sim ? sim.f < 1 ? Math.min(2, sharp) : sharp : moving ? 2 : 3); clearTimeout(crisp); if (moving && D > 2) crisp = setTimeout(() => { painted = 0; draw(); }, 140);
+  if (cv.width !== Math.round(vw * dpr) || cv.height !== Math.round(vh * dpr)) { cv.width = Math.round(vw * dpr); cv.height = Math.round(vh * dpr); }
+  const z = cam.z;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = C.land; g.fillRect(0, 0, vw, vh);
+  const cs = [wor(0, 0), wor(vw, 0), wor(0, vh), wor(vw, vh)], x0 = Math.min(...cs.map(c => c[0])), x1 = Math.max(...cs.map(c => c[0])), y0 = Math.min(...cs.map(c => c[1])), y1 = Math.max(...cs.map(c => c[1]));
+  const vis = b => b[0] < x1 && b[2] > x0 && b[1] < y1 && b[3] > y0;
+  g.save(); g.translate(cx0(), cy0()); g.rotate(-cam.r); g.scale(z, -z); g.translate(-cam.x, -cam.y); g.lineCap = g.lineJoin = 'round';
+  const TV = z > .03 ? tiles.filter(t => t.x < x1 && t.x + t.s > x0 && t.y < y1 && t.y + t.s > y0) : [], VT = TV.filter(t => t.on), now = performance.now(); if (z > .03) { let n = 0; for (const t of TV) { t.used = now; if (whole && !t.on && n++ < 10) need(t).catch(() => { }); if (z > .22 && t.on) dress(t); } }
+  const tx = Math.max(0, Math.min(1, (z - .35) / .5)); if (tx && !grain.w) grain();
+  g.fillStyle = C.sea; g.fillRect(x0 - 9, y0 - 9, x1 - x0 + 18, y1 - y0 + 18); g.fillStyle = C.land; for (const w of over.land) if (vis(w.b)) g.fill(w.P, 'evenodd');
+  for (const t of VT) g.fillRect(t.x - .5, t.y - .5, t.s + 1, t.s + 1);
+  // green areas fade into the ground: all soft rims first, then the areas themselves
+  if (z > .3) { g.lineJoin = 'round'; for (const [wd0, a] of [14, 11.5, 9, 6.5, 4, 2].map((w, i) => [w / z, .09 + i * .035])) { g.globalAlpha = a; g.lineWidth = wd0; for (const t of VT) for (const w of t.g) if (w.k < 2 && vis(w.b) && (w.b[2] - w.b[0]) * z > 14) { g.strokeStyle = C.green[w.k]; g.stroke(w.P); } } g.globalAlpha = 1; }
+  for (const t of VT) for (const w of t.g) if (vis(w.b) && (w.b[2] - w.b[0]) * z > 3) { g.fillStyle = C.green[w.k]; g.fill(w.P, 'evenodd'); if (tx && (w.k < 2 || w.k === 3)) { g.globalAlpha = tx; g.fillStyle = w.k === 1 ? grain.w : grain.p; g.fill(w.P, 'evenodd'); g.globalAlpha = 1; } }
+  if (z > .5) { g.strokeStyle = g.fillStyle = C.lawn; g.lineJoin = 'round'; const la = Math.min(1, (z - .5) / .4); for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++) for (let j = Math.floor(y0 / CELL); j <= Math.floor(y1 / CELL); j++) { const c = blds.get(i + ',' + j); if (!c) continue; if (!c.lawn) { c.lawn = new Path2D(); for (const b of c) { if (b.r === undefined) look(b); if (b.small) { b.p0.forEach((q, n) => n ? c.lawn.lineTo(q[0], q[1]) : c.lawn.moveTo(q[0], q[1])); c.lawn.closePath(); } } } const f = la * (calm ? 1 : Math.min(1, (now - (c.born || 0)) / 700)); for (const [w, a] of sim ? [[31 + 4 / z, .4], [31, 1]] : [[31 + 9 / z, .2], [31 + 6 / z, .3], [31 + 3 / z, .4], [31, 1]]) { g.globalAlpha = a * f; g.lineWidth = w; g.stroke(c.lawn); } } g.globalAlpha = 1; }
+  g.fillStyle = C.sea; if (z < .06) for (const w of over.lakes) if (vis(w.b)) g.fill(w.P, 'evenodd');
+  if (z > .5) { g.strokeStyle = C.shore; for (const [q, a] of [12, 9.5, 7, 4.5, 2].map((w, i) => [w / z, .1 + i * .05])) { g.globalAlpha = a; g.lineWidth = q; for (const t of VT) for (const w of t.w) if (vis(w.b)) g.stroke(w.P); } g.globalAlpha = 1; }
+  for (const t of VT) for (const w of t.w) if (vis(w.b) && (w.b[2] - w.b[0]) * z > 2) { g.fillStyle = C.sea; g.fill(w.P, 'evenodd'); if (tx) { g.globalAlpha = tx; g.fillStyle = grain.s; g.fill(w.P, 'evenodd'); g.globalAlpha = 1; } }
+  const maxC = z < .035 ? 3 : z < .07 ? 4 : z < .2 ? 6 : 7, list = [], seen = new Set();
+  // until the network is here (and while it fades in) the first picture stands in for it
+  const hk = whole ? Math.max(0, 1 - (now - (over.home.t || -1e9)) / 500) : 1; if (hk && z >= .012 && !sim) { g.globalAlpha = hk; for (const [c, o] of over.home) if (c < 3 || z > .02) { g.strokeStyle = c < 3 ? C.bigLow : C.low; g.lineWidth = Math.max([3.4, 3, 2.6, 2.2, 1.6][c] / z, W[c]); g.stroke(o.P); } if (!whole && Math.abs(cam.x) + Math.abs(cam.y) > 3e4) { g.strokeStyle = C.low; g.lineWidth = 1.6 / z; g.stroke(over.mid.P); g.strokeStyle = C.bigLow; g.lineWidth = 3 / z; g.stroke(over.big.P); } g.globalAlpha = 1; if (whole) draw(); }
+  if (z < .012) { const k = Math.min(1, .35 + z * 90); g.strokeStyle = C.low; g.lineWidth = 1.5 * k / z; if (z > .0012) g.stroke(over.mid.P); g.strokeStyle = C.bigLow; g.lineWidth = 2.8 * k / z; g.stroke(over.big.P); }
+  else if (z < .05) { for (const e of mainE) if (e.c <= maxC && vis(e.bb)) list.push(e); }
+  else for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++) for (let j = Math.floor(y0 / CELL); j <= Math.floor(y1 / CELL); j++) for (const id of grid.get(i + ',' + j) || []) if (!seen.has(id)) { seen.add(id); if (E[id].c <= maxC && vis(E[id].bb)) list.push(E[id]); }
+  const by = [[], [], [], [], [], [], [], []]; for (const e of list) by[e.c].push(e);
+  const minPx = [3.4, 3, 2.6, 2.2, 1.6, 1, .8, .6], wd = (e, c) => Math.max(minPx[c] / z, e ? e.w || (e.one ? .62 : 1) * W[c] : W[c]);
+  const bw = by.map(l => { const m = new Map(); for (const e of l) { const k = Math.round((e.w || W[e.c]) * 10), o = m.get(k); o ? o.push(e) : m.set(k, [e]); } return [...m.values()]; });
+  if (z >= .3) bores(list, z, wd);
+  if (z >= .3) for (let c = 7; c >= 0; c--) for (const o of bw[c]) { g.beginPath(); for (const e of o) for (const q of e.q || [e.p]) trace(q, z < .3); g.strokeStyle = C.edge; g.lineWidth = wd(o[0], c) + 2 / z; g.stroke(); }
+  if (z > 1.2) { const did = new Set(), T = []; for (const e of list) if (!e.tun) for (const n of [e.a, e.b]) if (!did.has(n)) { did.add(n); let o = corner.get(n); if (o === undefined) corner.set(n, o = corners(n)); if (o) T.push(o); } g.strokeStyle = C.edge; g.lineWidth = 2 / z; for (const o of T) g.stroke(o.Q); for (const o of T) { g.fillStyle = o.big ? C.big : C.road; g.fill(o.P); } }
+  for (let c = 7; c >= 0; c--) for (const o of bw[c]) { g.beginPath(); for (const e of o) for (const q of e.q || [e.p]) trace(q, z < .3); g.strokeStyle = z < .3 ? (c < 3 ? C.bigLow : C.low) : c < 3 ? C.big : C.road; g.lineWidth = wd(o[0], c); g.stroke(); }
+  if (route) reds(z, vis, wd);
+  if (z > .05) for (const t of VT) for (const r of t.r) if (vis(r.b)) { g.strokeStyle = r.lr ? C.lr : C.rail; g.lineWidth = Math.max(1.2 / z, .8); g.setLineDash(r.lr ? [] : [6 / z, 4 / z]); g.stroke(r.P); g.setLineDash([]); }
+  if (z > 1.4) { g.beginPath(); for (const e of list) if (!e.one && !e.many && !e.ring && e.c < 7 && e.L > 12) for (const q of e.q || [e.p]) trace(q); g.strokeStyle = C.line; g.lineWidth = .28; g.lineCap = 'butt'; g.setLineDash([2.6, 2.6]); g.stroke(); g.setLineDash([]); g.lineCap = 'round'; }
+  lanelines(list, z);
+  if (z > .26) city(z, x0, y0, x1, y1);
+  // route: my line on the left, oncoming half tinted red
+  if (!sim) for (const o of alts) if (o !== route) { g.beginPath(); trace(o.pts.map(p => [p.x, p.y]), 1); g.lineCap = 'round'; g.strokeStyle = mix(C.alt, '#000000', C.light ? .22 : .4); g.lineWidth = 7 / z; g.stroke(); g.strokeStyle = C.alt; g.lineWidth = 5 / z; g.stroke(); }
+  if (route) {
+    // while a question is open, show the route only up to the car so the colours don't give the answer away
+    let S = route.pts; if (sim && sim.ask) { const n = route.cu.findIndex(c => c >= sim.s); S = [...S.slice(0, Math.max(1, n)), onRoute(sim.s)]; }
+    if (sim && sim.f >= 1) { const a = Math.max(0, route.cu.findIndex(c => c > lo()) - 1); let b = route.cu.findIndex(c => c > hi()); if (b < 0) b = 1e9; S = S.slice(Math.min(a, S.length - 2), b + 1); }
+    if (z < .45 || !route.lane) { g.beginPath(); trace(S.map(p => [p.x, p.y]), 1); g.setLineDash([route.L * grow + 1, route.L * 2]); g.strokeStyle = C.me; g.globalAlpha = .2; g.lineWidth = 16 / z; g.stroke(); g.globalAlpha = 1; g.strokeStyle = C.meD; g.lineWidth = 8.6 / z; g.stroke(); g.strokeStyle = C.me; g.lineWidth = 6 / z; g.stroke(); g.setLineDash([]); }
+    else {
+      const N = route.lane.length, a = sim && sim.f >= 1 ? Math.max(0, Math.floor(lo() / STEP)) : 0, b = sim && sim.ask ? Math.floor(sim.s / STEP) : sim && sim.f >= 1 ? Math.min(N - 1, Math.ceil(hi() / STEP)) : Math.floor((N - 1) * grow);
+      g.beginPath(); let on = false; for (let i = a; i <= b; i++) { const p = route.lane[i], v = p[0] > x0 - 9 && p[0] < x1 + 9 && p[1] > y0 - 9 && p[1] < y1 + 9; if (v && !(route.und[i] === 2 || route.tun[i])) { if (on) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); on = true; } else on = false; } if (sim && sim.ask) { const p = lane(sim.s); g.lineTo(p[0], p[1]); }
+      g.lineCap = 'round'; g.strokeStyle = C.me; g.globalAlpha = .045; for (let i = 5; i; i--) { g.lineWidth = Math.max(1.6, 5 / z) + i * Math.max(.55, 1.6 / z); g.stroke(); } g.globalAlpha = 1; g.lineWidth = Math.max(1.6, 5 / z); g.stroke();
+    }
+  }
+  if (z >= .3) lift(list, z, wd, vis);
+  // direction arrows: every two-way street gets one on each left side
+  if (z > .7 && !sim) {
+    g.beginPath(); const gap = Math.max(26, 70 / z), k = Math.min(1.7, 7 / z);
+    for (const e of list) { if (!e.f && !e.k || z > 1.7 && e.many) continue; const n = Math.max(1, Math.round(e.L / gap)); if (e.L < 9) continue; for (let i = 0; i < n; i++) { const q = at(e, 0, e.L * (i + .5) / n), o = e.one ? 0 : e.w / 4; const D = e.one || !e.k || !e.f ? 0 : Math.min(gap * .25, e.L / n * .25), kk = k * .72; if (e.f) chev(q.x - q.dy * o + q.dx * D, q.y + q.dx * o + q.dy * D, q.dx, q.dy, kk); if (e.k) chev(q.x + q.dy * o - q.dx * D, q.y - q.dx * o - q.dy * D, -q.dx, -q.dy, kk); } }
+    g.strokeStyle = C.halo; g.lineWidth = 1.1; g.lineCap = 'round'; g.stroke(); g.strokeStyle = C.arrow; g.lineWidth = .55; g.stroke();
+  }
+  if (sim) cars(C);
+  g.restore();
+  upright(list, z);
+}
+function upright(list, z) {
+  const w = innerWidth, h = innerHeight, dpr = Math.min(3, devicePixelRatio || 1); g = O;
+  if (ov.width !== Math.round(w * dpr) || ov.height !== Math.round(h * dpr)) { ov.width = Math.round(w * dpr); ov.height = Math.round(h * dpr); }
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  if (sim && sim.dark > 0) { g.globalAlpha = 1; } if (!(sim && sim.dark > .4)) labels(C, list, z, w, h); else fades.clear();
+  if (sim) for (const q of route.no) if (q.s > sim.s - 5 && q.s < sim.s + 170 && !(sim.ask && q.s > sim.s - 5)) { const [x, y, k] = prj(q.x, q.y), R = 13 * Math.min(1.2, k); if (y < 60 || y > h) continue; g.globalAlpha = Math.min(1, Math.max(0, (k - .4) * 5)); g.beginPath(); g.arc(x, y, R, 0, 7); g.fillStyle = '#e5382b'; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.roundRect(x - R * .6, y - R * .18, R * 1.2, R * .36, 1.5); g.fill(); g.globalAlpha = 1; }
+  if (sim && !sim.ask) { const m = nextM(), w = sim.show; if (m.how && (w || sim.big)) { const on = w ? w.n : sim.s >= m.at[2] - 3 ? 2 : sim.s >= Math.min(m.at[1], m.s) - 4 ? 1 : 0; m.at.forEach((s, i) => { const p = lane(s), [x, y, k] = prj(p[0], p[1]); if (k < .45 || y < 90) return; const a = i === on, R = (a ? 19 : 14) * (w ? 1 : Math.min(1.1, k)); g.beginPath(); g.arc(x, y, R, 0, 7); g.fillStyle = a ? C.me : '#fff'; g.strokeStyle = '#17211f'; g.lineWidth = 5; g.stroke(); g.fill(); g.fillStyle = '#17211f'; g.font = `800 ${Math.round(R * 1.15)}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(i + 1, x, y + 1); }); } }
+  if (route && !sim) { const p = route.pts[0], [x, y] = prj(p.x, p.y); for (const [R, c, d] of [[13, '#00000014', 1.5], [11.6, '#0000002e', 1.5], [10, '#fff', 0], [6.4, C.light ? C.me : '#2b7bf3', 0]]) { g.beginPath(); g.arc(x, y + d, R, 0, 7); g.fillStyle = c; g.fill(); } }
+  const D = $('dest'); if (route && grow > .85) { const p = route.pts[route.pts.length - 1], [x, y, k] = prj(p.x, p.y), on = k > .38 && y > -30 && y < h + 60; D.hidden = !on; if (on) { D.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) scale(${(sim ? Math.min(1.25, k + .15) : 1).toFixed(3)})`; D.style.setProperty('--sq', sim ? Math.cos(sim.tilt * PI / 180).toFixed(2) : 1); } } else D.hidden = true;
+  if (sim && sim.ask && sim.ask.pts) askAt().forEach(([x, y], i) => { g.beginPath(); g.arc(x, y, 18, 0, 7); g.fillStyle = sim.ask.ok && i === sim.ask.right ? C.me : sim.ask.bad === i ? C.opp : '#fff'; g.strokeStyle = '#17211f'; g.lineWidth = 6; g.stroke(); g.fill(); g.fillStyle = '#17211f'; g.font = '700 19px ' + FONT; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('AB'[i], x, y + 1); });
+  g = G;
+}
+// colour and glyph per kind of place
+const KIND = [['#f28b30', 'M9 5v5a2 2 0 0 0 4 0V5M11 5v14M16 19V5c-2 1-2.500 4-2.500 7H16'], ['#a87350', 'M6 9h10v5a4 4 0 0 1-4 4h-2a4 4 0 0 1-4-4zM16 10h1.500a2 2 0 0 1 0 4.500H16M9 4.500v2M13 4.500v2'], ['#3f8cff', 'M6 9h12l.8 10H5.200zM9 9a3 3 0 0 1 6 0'], ['#3f8cff', 'M4 6h2.500l2 9h8l1.800-6.500H7.500M9.500 18.500v.01M15.500 18.500v.01'], ['#5d739c', 'M6 19V6h7v13M5 19h9M8.500 9h2M13 12h2v4a1.500 1.500 0 0 0 3 0V9l-2.500-2.500'], ['#ee4f4a', 'M12 6v12M6 12h12'], ['#6f7df0', 'M5 7v11M5 15h14v3M19 15v-2a3 3 0 0 0-3-3H9v5'], ['#e59a1c', 'M12 5l2 4.500 5 .5-3.800 3.200 1.200 4.800-4.400-2.600L7.600 18l1.200-4.800L5 10l5-.5z'], ['#a07a55', 'M3.500 10 12 6l8.500 4-8.500 4zM7 12v4c3 2 7 2 10 0v-4'], ['#35a058', 'M12 19v-5M12 14c-4 0-5.500-2.500-5-5 1-3 3-4.500 5-4.500s4 1.500 5 4.500c.5 2.500-1 5-5 5z'], ['#3a6fe0', 'M9 19V6h4a4 4 0 0 1 0 8H9'], ['#3a9c8c', 'M5 10h14M6 10l6-4 6 4M7.500 10v6M12 10v6M16.500 10v6M5 18h14'], ['#2b9fc4', 'M7 5h10v10H7zM7 10h10M9 15l-2 4M15 15l2 4M9.500 12.800v.01M14.500 12.800v.01'], ['#6b7c93', 'M12 4.500l6 2.500v4.500c0 3.500-2.500 6-6 7.500-3.500-1.500-6-4-6-7.500V7z'], ['#6b7c93', 'M5 16v-4l2-5h10l2 5v4zM5 12h14M8 16v2M16 16v2'], ['#6b7c93', 'M7 20V5h10v15M5 20h14M10 8.500v.01M14 8.500v.01M10 12v.01M14 12v.01M12 20v-4'], ['#7cc8f0', ''], ['#b9773a', 'M5 13c0-4 3-7 7-7s7 3 7 7c0 2-1 3-2.500 3h-9C6 16 5 15 5 13zM9.500 8.500l1.500 3M13.500 8.500l1.500 3'], ['#b5652e', 'M7 5h10l-1 6a4 4 0 0 1-8 0zM12 15v4M9 19h6'], ['#c5628a', 'M8 8.500a2 2 0 1 0-.01 0zM8 19.500a2 2 0 1 0-.01 0zM9.500 8l8.500 9M9.500 16 18 7'], ['#5d739c', 'M18 7.500a4 4 0 0 1-5.500 4.700L7.500 17.500a1.500 1.500 0 0 1-2-2l5.300-5A4 4 0 0 1 15.500 5L13.500 7.500l2 2z'], ['#8a6f4d', 'M7 7.500l3-2.500h5l2.500 3H14l-3 0zM12 8.500V19'], ['#2f9a63', 'M15.500 8c-1-1.200-2.200-1.500-3.500-1.500-2 0-3.300 1-3.300 2.600 0 3.600 6.800 1.900 6.800 5.500 0 1.700-1.500 2.700-3.500 2.700-1.500 0-2.800-.5-3.700-1.700M12 4.500v15'], ['#2fa56b', 'M12 6v12M6 12h12'], ['#a5713f', 'M8 12c-1.200-.6-2-2-1.500-3M16 12c1.200-.6 2-2 1.500-3M10 8c-.6-.8-.6-2 0-2.800M14 8c.6-.8.6-2 0-2.800M12 11.500c-2.500 0-4 2.500-4 4.500 0 2.500 2.500 1.500 4 1.500s4 1 4-1.500c0-2-1.500-4.500-4-4.500z'], ['#4d7fd9', 'M5 9.500v5M8 7.500v9M16 7.500v9M19 9.500v5M8 12h8'], ['#d8433c', 'M5 7.500h14v9.500H5zM5 8l7 5.500L19 8'], ['#7d88a3', 'M12 4v5M10 6h4M7 19v-7l5-3.500 5 3.500v7zM12 19v-3.500'], ['#e0709a', 'M8.500 11.500 12 19l3.500-7.500zM8 11a4 4 0 1 1 8 0'], ['#3fa7c4', 'M8 5.500c1.500 0 2.500.8 4 .8s2.500-.8 4-.8c2 0 3 1.800 2.500 4.500-.7 3.500-1.500 8.500-3 8.500S14 14 12 14s-2 4.500-3.500 4.500-2.300-5-3-8.500C5 7.300 6 5.500 8 5.500z'], ['#7487a8', 'M5 9h14v9H5zM9.500 9V6.500h5V9M5 13h14']].map(([c, d]) => ({ c, P: new Path2D(d) }));
+let shown = [], stamp0 = 0, lastL = 0; const fades = new Map();
+// every name has its own softness: it comes in slowly, stays where it is, and melts away when there is no room
+function keepName(key, fn, o) { let f = fades.get(key); if (!f) fades.set(key, f = { a: calm ? 1 : 0 }); f.on = stamp0; f.fn = fn; f.o = o; return f; }
+const gone = new Map(), fresh = key => !sim || had(key) || !fades.has(key) && !(performance.now() - gone.get(key) < 7000);
+const had = key => { const f = fades.get(key); return f && f.on === stamp0 - 1; };
+function melted() {
+  const now = performance.now(), dt = Math.min(60, now - lastL); lastL = now; let busy = false;
+  for (const [k, f] of fades) { const on = f.on === stamp0, to = sim ? on ? 650 : 520 : on ? 260 : 200; f.a = calm ? +on : Math.max(0, Math.min(1, f.a + (on ? dt : -dt) / to)); if (f.a <= 0 && !on) { fades.delete(k); gone.set(k, now); if (gone.size > 600) gone.clear(); continue; } if (f.a < 1 || !on) busy = true; }
+  for (const p of [0, 1]) for (const f of fades.values()) if ((f.on === stamp0) === !!p) { const a = f.a * f.a * (3 - 2 * f.a); g.save(); f.fn(a); g.restore(); }
+  if (busy && !sim) draw();
+}
+function labels(C, list, z, w, h) {
+  g.lineJoin = 'round'; g.textAlign = 'center'; g.textBaseline = 'middle'; shown = []; stamp0++;
+  const used = sim ? [[w / 2, h * .62, 30, 40]] : [], free = (x, y, hw, hh) => !used.some(u => Math.abs(u[0] - x) < u[2] + hw && Math.abs(u[1] - y) < u[3] + hh);
+  if (!sim) { const b = $('att').getBoundingClientRect(); used.push([b.x + b.width / 2, b.y + b.height / 2, b.width / 2, b.height / 2]); for (const id of ['zoom', 'sheet']) { const q = $(id).getBoundingClientRect(); used.push([q.x + q.width / 2, q.y + q.height / 2, q.width / 2 + 2, q.height / 2]); } } else for (const id of ['ctl', 'ban', 'lim']) { const q = $(id).getBoundingClientRect(); if (q.width) used.push([q.x + q.width / 2, q.y + q.height / 2, q.width / 2 + 2, q.height / 2]); }
+  if (route) { const p = route.pts[route.pts.length - 1], [x, y] = prj(p.x, p.y); used.push([x, y - 16, 22, 30]); if (!sim) { const q = route.pts[0], [a, b] = prj(q.x, q.y); used.push([a, b, 13, 13]); } }
+  if (sim && sim.ask && sim.ask.pts) for (const [x, y] of askAt()) { used.push([x, y, 24, 24]); }
+  if (sim && !sim.ask) for (const q of route.no) if (q.s > sim.s - 5 && q.s < sim.s + 170) { const [x, y] = prj(q.x, q.y); used.push([x, y, 15, 15]); }
+  if (sim) { const t = $('ban').offsetTop + $('ban').offsetHeight; used.push([64, t + 60, 66, 60]); }
+  if (sim && !sim.ask) for (let t = -45; t < 130; t += 9) { const [x, y, k] = prj(...lane(Math.min(route.L, sim.s + t))); used.push([x, y, 13 * k, 12 * k]); }
+  // where: gives the place on the screen now, so a name that is leaving keeps moving with the map
+  const put = (key, t, x, y, a, f, tw, col, where) => { const c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a)), m = had(key) ? 0 : sim ? 7 : 2, hw = (tw * c + 16 * s) / 2 + 3, hh = (tw * s + 16 * c) / 2 + 2; if (!fresh(key) || x - (a ? 0 : hw) < 2 || y < 0 || x + (a ? 0 : hw) > w - 2 || y > h || !free(x, y, hw + m, hh + m)) return false; used.push([x, y, hw, hh]);
+    keepName(key, q => { const p = where(); if (!p) return; g.translate(p[0], p[1]); g.rotate(p[2] || 0); g.font = f; g.strokeStyle = C.halo; g.globalAlpha = .82 * q * (p[3] === undefined ? 1 : p[3]); g.lineWidth = 3; g.strokeText(t, 0, 0); g.globalAlpha = q * (p[3] === undefined ? 1 : p[3]); g.fillStyle = col; g.fillText(t, 0, 0); }); return true; };
+  const haze = k => sim ? Math.max(0, Math.min(1, (k - .46) / .16)) : 1;
+  // keep room for the well-known places, so suburb names step aside for them
+  const kept = []; if (shops && !sim && z < .06 && z > .006) for (const o of shops.top) { if (o.v < 20) break; const [x, y] = prj(o.x, o.y); if (free(x, y, 12, 12)) { const u = [x, y, 12, 12]; used.push(u); kept.push(u); } }
+  if (!sim && z < 1.6) { const f = '600 14px ' + FONT; g.font = f; let n = 0; const S = z < .0065 ? META.cities : z < .02 ? siteTop : sites; for (const s of S) { const [x, y] = prj(s.x, s.y); if (x < 0 || y < 0 || x > w || y > h) continue; const tw = s.tw || (s.tw = g.measureText(s.n).width); for (const [ox, oy] of z < .06 ? [...(s.at && had(s) ? [s.at] : []), [0, 0], [0, 17], [0, -17], [-tw / 2 - 17, 0], [tw / 2 + 17, 0]] : [[0, 0]]) if (put(s, s.n, x + ox, y + oy, 0, f, tw, C.ink, () => { const p = prj(s.x, s.y); return [p[0] + ox, p[1] + oy]; })) { s.at = [ox, oy]; n++; break; } if (n > 28) break; } }
+  for (const u of kept) used.splice(used.indexOf(u), 1);
+  if (z > .1) {
+    const f = '500 13px ' + FONT, cnt = {}; g.font = f;
+    for (const e of [...list].sort((a, b) => (had('s' + b.i) || had('r' + b.i)) - (had('s' + a.i) || had('r' + a.i)) || a.c - b.c || b.L - a.L)) {
+      if (!e.n || sim && route.ids.has(e.i) || (cnt[e.n] || 0) > (z > .7 ? 3 : 1)) continue; const tw = g.measureText(names[e.n]).width; if (e.L * z < tw * .8) continue;
+      const q = at(e, 0, e.L / 2), [x, y, k] = prj(q.x, q.y); if (sim && (k < .5 || y < 110)) continue; const [x2, y2] = prj(q.x + q.dx * 4, q.y + q.dy * 4); let a = Math.atan2(y2 - y, x2 - x), fl = 0; if (a > PI / 2) a -= PI, fl = 1; if (a < -PI / 2) a += PI, fl = 1;
+      if (put((fl ? 'r' : 's') + e.i, names[e.n], x, y, a, f, tw, C.ink, () => { const [x, y, k] = prj(q.x, q.y); if (sim && k < .4) return null; const [u, v] = prj(q.x + q.dx * 4, q.y + q.dy * 4); return [x, y, Math.atan2(v - y, u - x) + (fl ? PI : 0), haze(k)]; })) cnt[e.n] = (cnt[e.n] || 0) + 1;
+    }
+  }
+  // no shop sign on the blue line or on the road I drive on
+  if (sim && !sim.ask) for (let t = -40; t < 150; t += 8) { const q = onRoute(Math.min(route.L, sim.s + t)), [x, y, k] = prj(q.x, q.y); if (k > .3) used.push([x, y, Math.min(60, (q.w || 7) * z * k * .5), 11 * k]); }
+  else if (route && z > .05) { let l = null; for (const p of route.pts) { const c = prj(p.x, p.y); if (l) { const d = hyp(c[0] - l[0], c[1] - l[1]), n = Math.min(60, Math.ceil(d / 9)); if (Math.max(c[0], l[0]) > 0 && Math.min(c[0], l[0]) < w && Math.max(c[1], l[1]) > 0 && Math.min(c[1], l[1]) < h) for (let i = 0; i < n; i++) used.push([l[0] + (c[0] - l[0]) * i / n, l[1] + (c[1] - l[1]) * i / n, 4, 4]); } l = c; } }
+  // shops and places: the important ones first, the rest as you zoom in
+  if (shops && z > .006) {
+    const min = sim ? 0 : z < .06 ? 20 : z < .12 ? 10 : z < .22 ? 8 : z < .45 ? 5 : z < .8 ? 3 : z < 1.3 ? 1 : 0, f = '600 12.5px ' + FONT, max = sim ? 14 : z < .8 ? 90 : 220, C4 = z < .06 ? null : 1; let n = 0; g.font = f;
+    const see = o => {
+      if (n >= max || o.v < min) return; const [x, y, k] = prj(o.x, o.y); if (x < 14 || x > w - 14 || y < (sim ? 100 : 10) || y > h - 10 || sim && k < (had(o) ? .46 : .5)) return;
+      if (o.g === 16) { if (z > .1) put(o, o.n, x, y, 0, 'italic 500 13px ' + FONT, g.measureText(o.n).width, '#9ad8f7', () => { const p = prj(o.x, o.y); return p[2] ? [p[0], p[1], 0, haze(p[2])] : null; }) && n++; return; }
+      if (!fresh(o)) return; const was = had(o), pad = sim && !was ? 4 : 0; if (!free(x, y, 6 + pad, 6 + pad)) return;
+      const K = KIND[o.g], col = K.t || (K.t = {}), kl = C.light ? 'l' : 'd'; col[kl] = col[kl] || (C.light ? mix(K.c, '#101318', .42) : mix(K.c, '#ffffff', .52));
+      if (!o.ls || o.ll !== lang) { const on = T(o.n), cut = t => t.length > 20 ? t.slice(0, 19).trim() + '…' : t; let a = on, b = ''; if (on.length > 15) { let m = -1, bd = 1e9; for (let i = 1; i < on.length; i++) if (on[i] === ' ' && Math.abs(i - on.length / 2) < bd) bd = Math.abs(i - on.length / 2), m = i; if (m > 0) a = on.slice(0, m), b = on.slice(m + 1); } o.ls = b ? [cut(a), cut(b)] : [cut(a)]; o.ll = lang; o.tw = Math.max(...o.ls.map(t => g.measureText(t).width)); }
+      const L2 = o.ls, tw = o.tw, hh = L2.length * 7.5 + 1, icon = free(x, y, 12 + pad, 12 + pad); let at0 = null; if (sim && !icon) return;
+      if (icon) for (const [dx, dy, al] of [...(was && o.at ? [o.at] : []), [17, 0, 'left'], [-17, 0, 'right'], [0, 14 + hh, 'center'], [0, -14 - hh, 'center']]) { const cx = x + dx + (al === 'left' ? tw / 2 : al === 'right' ? -tw / 2 : 0), cy = y + dy; if (cx - tw / 2 < 4 || cx + tw / 2 > w - 4 || cy - hh < 2 || cy + hh > h - 2 || !free(cx, cy, tw / 2 + 3 + pad, hh + pad / 2)) continue; at0 = [cx, cy, al, x + dx]; o.at = [dx, dy, al]; break; }
+      n++; shown.push([x, y, o]);
+      const dot = !icon || !at0 && o.v < 8 && !free(x, y, 17, 17), side0 = at0 ? o.at : null; used.push(dot ? [x, y, 7, 7] : [x, y, 13, 13]); if (at0) used.push([at0[0], at0[1], tw / 2 + 3, hh]);
+      const f0 = keepName(o, q0 => {
+        const [x, y, k] = prj(o.x, o.y); if (!k) return; const q = q0 * haze(k), S = .6 + .4 * q0; if (q <= 0) return; g.translate(x, y); g.scale(S, S);
+        // between a dot and a full sign it grows, it never jumps
+        const R = 5 + 7 * f0.big; g.globalAlpha = q * .22; g.beginPath(); g.arc(0, 1.2, R + .6, 0, 7); g.fillStyle = '#000'; g.fill(); g.globalAlpha = q; g.beginPath(); g.arc(0, 0, R, 0, 7); g.fillStyle = '#fff'; g.fill(); g.beginPath(); g.arc(0, 0, R - 1.2, 0, 7); g.fillStyle = K.c; g.fill();
+        if (f0.big > .3) { const m = .7 * R / 12; g.save(); g.globalAlpha = q * (f0.big - .3) / .7; g.scale(m, m); g.translate(-12, -12); g.strokeStyle = '#fff'; g.lineWidth = 2.2; g.lineCap = 'round'; g.stroke(K.P); g.restore(); }
+        if (f0.side && f0.txt > 0) { const [dx, dy, al] = f0.side, a = q * f0.txt; g.font = f; g.textAlign = al; L2.forEach((t, i) => { const ty = dy + (i - (L2.length - 1) / 2) * 15; g.strokeStyle = C.halo; g.globalAlpha = .82 * a; g.lineWidth = 3; g.strokeText(t, dx, ty); g.globalAlpha = a; g.fillStyle = col[kl]; g.fillText(t, dx, ty); }); }
+      }, o);
+      const st = calm ? 1 : Math.min(60, performance.now() - lastL) / 220, go = (v, to) => v === undefined ? to : v < to ? Math.min(to, v + st) : Math.max(to, v - st); f0.big = go(f0.big, dot ? 0 : 1);
+      if (side0 && (!f0.side || f0.side[2] === side0[2] && f0.side[1] === side0[1])) { f0.side = side0; f0.txt = go(f0.txt, 1); } else { f0.txt = go(f0.txt || 0, 0); if (!f0.txt) f0.side = side0; } if (!sim && (f0.big % 1 || f0.txt % 1)) draw();
+    };
+    if (!C4) shops.top.forEach(see);
+    else { const cs = [wor(0, 0), wor(vw, 0), wor(0, vh), wor(vw, vh)], L = [], ax = Math.min(...cs.map(c => c[0])), bx = Math.max(...cs.map(c => c[0])), ay = Math.min(...cs.map(c => c[1])), by = Math.max(...cs.map(c => c[1])); for (let i = Math.floor(ax / CELL); i <= Math.floor(bx / CELL); i++) for (let j = Math.floor(ay / CELL); j <= Math.floor(by / CELL); j++) for (const o of shops.get(i + ',' + j) || []) if (o.v >= min) L.push(o); if (sim) { const p = onRoute(sim.s); for (const o of L) o.d = hyp(o.x - p.x, o.y - p.y); for (const o of L) o.d -= Math.min(o.v, 8) * 9 + (had(o) ? 90 : 0); L.sort((a, b) => a.d - b.d); } else { for (const o of L) o.d = o.v + (had(o) ? 1.5 : 0); L.sort((a, b) => b.d - a.d || a.i - b.i); } L.forEach(see); }
+  }
+  melted();
+}
+let shops = null;
+function setShops(d, tile) {
+  const m = shops, sub = tile ? tilesIn(tile.x, tile.y, tile.x + tile.s, tile.y + tile.s) && suburbs.filter(s => s.x > tile.x - 9e3 && s.x < tile.x + tile.s + 9e3 && s.y > tile.y - 9e3 && s.y < tile.y + tile.s + 9e3) : null;
+  d.forEach(([n, k, X, Y, v, si]) => {
+    const x = X / 2 - OX, y = Y / 2 - OY, c = Math.floor(x / CELL) + ',' + Math.floor(y / CELL), q = m.get(c); if (q && q.some(o => o.n === n && Math.abs(o.x - x) < 2 && Math.abs(o.y - y) < 2)) return;
+    const o = { n, g: k, x, y, v, i: m.n = (m.n || 0) + 1, t: 'objekt', k: norm(n) }; if (si !== undefined && si >= 0) o.sub = suburbs[si].n; else if (sub) { let bd = 1e12; for (const s of sub) { const q = (s.x - x) ** 2 + (s.y - y) ** 2; if (q < bd) bd = q, o.sub = s.n; } }
+    q ? q.push(o) : m.set(c, [o]); if (v >= 20) m.top.push(o); if (k !== 16) idx.push(o);
+  });
+}
+
+/* ---------- drive simulation ---------- */
+function onRoute(s, R = route) {
+  const c = R.cu, P = R.pts; s = Math.max(0, Math.min(R.L, s)); let lo = 1, hi = c.length - 1; while (lo < hi) { const m = lo + hi >> 1; c[m] < s ? lo = m + 1 : hi = m; }
+  const p = P[lo - 1], q = P[lo], l = c[lo] - c[lo - 1] || 1, k = (s - c[lo - 1]) / l; return { x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k, dx: (q.x - p.x) / l, dy: (q.y - p.y) / l, one: q.one, w: q.w, mw: q.mw, n: q.n, m: q.m };
+}
+const LANE = 2.1; // motorway: metres from the middle of the carriageway to the left lane
+// smoothed pose, off = metres to the left of the centre line
+function lane(s, R = route) { const k = Math.max(0, Math.min(R.lane.length - 1.001, s / STEP)), i = Math.floor(k), a = R.lane[i], b = R.lane[i + 1], f = k - i; return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; }
+function pose(s, sgn = 1) {
+  if (sgn > 0) { const [x, y] = lane(s), a = lane(s - 3), b = lane(s + 3); return { x, y, h: brg(b[0] - a[0], b[1] - a[1]) }; }
+  const a = onRoute(s - 4), b = onRoute(s + 4), m = onRoute(s), h = brg(b.x - a.x || m.dx, b.y - a.y || m.dy), off = q => q.one ? 0 : q.m / 2, o = (off(a) + off(b)) / 2 * sgn + (m.mw || a.mw || b.mw ? [-24, -12, 0, 12, 24].reduce((t, d) => t + (onRoute(s + d).mw ? LANE : 0), 0) / 5 : 0); return { x: (a.x + b.x + 2 * m.x) / 4 - Math.cos(h) * o, y: (a.y + b.y + 2 * m.y) / 4 + Math.sin(h) * o, h };
+}
+function car(p, col, me) {
+  g.save(); g.translate(p.x, p.y); g.rotate(-p.h); g.scale(1.25, 1.25); g.fillStyle = '#0005'; g.beginPath(); g.roundRect(-.75, -2.4, 2, 4.5, .6); g.fill();
+  g.fillStyle = col; g.beginPath(); g.roundRect(-.95, -2.2, 1.9, 4.4, .6); g.fill(); g.fillStyle = '#17323a'; g.beginPath(); g.roundRect(-.72, .3, 1.44, .85, .32); g.roundRect(-.68, -1.65, 1.36, .55, .25); g.fill();
+  if (me) { g.fillStyle = '#111'; g.beginPath(); g.arc(.42, -.35, .34, 0, 7); g.fill(); } g.restore();
+}
+// a colour in light (q > 0) or shade (q < 0), in small steps so each is worked out once
+function tone(c, q) { q = Math.round(q * 8); const k = c + q; let v = toned.get(k); if (!v) toned.set(k, v = q > 0 ? mix(c, '#ffffff', q / 8 * (C.day ? .5 : .2)) : mix(c, C.day ? '#3b3f66' : '#02060f', -q / 8 * (C.day ? .42 : .55))); return v; }
+const SUN = [-.87, .5];
+// what a building looks like never changes, so it is decided once
+function look(b) {
+  const P0 = b.p, m = P0.length; sides(b); b.p0 = P0; b.w0 = b.w; let mn = 1e9; for (const w of b.w) mn = Math.min(mn, w.l);
+  if (m === 4) { b.s = Math.min(b.w[0].l, b.w[1].l); b.small = b.h <= 9 && b.s < 17 && Math.max(b.w[0].l, b.w[1].l) < 42; }
+  const R = b.big ? 5 : b.h > 13 ? Math.min(4.5, mn * .24) : Math.min(2.6, mn * .27), K = m > 14 ? 1 : 3, o = [];
+  P0.forEach((c, i) => { const a = P0[(i + m - 1) % m], e = P0[(i + 1) % m], la = hyp(a[0] - c[0], a[1] - c[1]) || 1, lb = hyp(e[0] - c[0], e[1] - c[1]) || 1, d = Math.min(R, la * .42, lb * .42), A = [c[0] + (a[0] - c[0]) * d / la, c[1] + (a[1] - c[1]) * d / la], B = [c[0] + (e[0] - c[0]) * d / lb, c[1] + (e[1] - c[1]) * d / lb]; if (d < .3) return o.push(c); o.push(A); for (let q = 1; q <= K; q++) { const t = q / (K + 1), v = 1 - t; o.push([A[0] * v * v + 2 * c[0] * v * t + B[0] * t * t, A[1] * v * v + 2 * c[1] * v * t + B[1] * t * t]); } o.push(B); });
+  b.p = o; sides(b); let lo = o[0], hi = o[0]; for (const c of o) { const v = c[0] * SUN[0] + c[1] * SUN[1]; if (v > hi[0] * SUN[0] + hi[1] * SUN[1]) hi = c; if (v < lo[0] * SUN[0] + lo[1] * SUN[1]) lo = c; } b.hi = hi; b.lo = lo;
+}
+function sides(b) {
+  const p = b.p, n = p.length; b.cw = p.reduce((s, c, i) => { const q = p[(i + 1) % n]; return s + c[0] * q[1] - q[0] * c[1]; }, 0) > 0 ? 1 : -1; b.r = Math.abs(Math.round(b.x * 7.3) * 31 + Math.round(b.y * 5.1) * 17) % 997;
+  b.w = p.map((a, i) => { const q = p[(i + 1) % n], nx = (q[1] - a[1]) * b.cw, ny = -(q[0] - a[0]) * b.cw, l = hyp(nx, ny) || 1; return { nx: nx / l, ny: ny / l, l, lit: nx / l * SUN[0] + ny / l * SUN[1] }; });
+  { let a = 0; p.forEach((c, i) => { const q = p[(i + 1) % n]; a += c[0] * q[1] - q[0] * c[1]; }); b.big = Math.abs(a) > 3600; }
+}
+// one soft shadow for all: the outline around the footprint and the moved footprint, worked out once per building
+function cast(b, k) {
+  const X = k, Y = -k * .57, mv = p => p.map(c => [c[0] + X, c[1] + Y]); b.ck = k;
+  if (b.p0.length > 4) { const p = b.cw > 0 ? b.p0 : b.p0.slice().reverse(), Q = [p, mv(p)]; b.p0.forEach((a, i) => { const q = b.p0[(i + 1) % b.p0.length], c = [a, q, [q[0] + X, q[1] + Y], [a[0] + X, a[1] + Y]]; Q.push((q[0] - a[0]) * Y - X * (q[1] - a[1]) > 0 ? c : c.reverse()); }); return b.sh = Q; }
+  const P = [...b.p, ...mv(b.p)].sort((a, c) => a[0] - c[0] || a[1] - c[1]), half = L => { const o = []; for (const q of L) { while (o.length > 1 && (o[o.length - 1][0] - o[o.length - 2][0]) * (q[1] - o[o.length - 2][1]) - (o[o.length - 1][1] - o[o.length - 2][1]) * (q[0] - o[o.length - 2][0]) <= 0) o.pop(); o.push(q); } o.pop(); return o; }; return b.sh = [[...half(P), ...half(P.reverse())]];
+}
+let seen0 = 0, plan0 = 0;
+function clearView(L, lift, sx, sy) {
+  const now = performance.now(), dt = Math.min(.1, (now - seen0) / 1000), step = calm || now - seen0 > 1500 ? 1 : 1 - Math.exp(-dt * 5); seen0 = now; if (!route || lift < .05) { for (const b of L) b.low = b.h; return; }
+  // where they must end up is worked out ten times a second, the movement runs in every picture
+  const fresh1 = now - plan0 > 100 || step === 1; if (!fresh1) { let nu = false; for (const b of L) { if (b.aim === undefined) { nu = true; break; } } if (!nu) { for (const b of L) b.low = b.up < .1 ? b.aim : b.low + (b.aim - b.low) * step; return; } }
+  plan0 = now; const P = [], put = (x, y) => P.push([x * sy - y * sx, x * sx + y * sy]);
+  for (let s = Math.max(0, sim.s - 50); s < Math.min(route.L, sim.s + 240); s += 4) { const q = onRoute(s), a = onRoute(Math.max(0, s - 2)), c = onRoute(Math.min(route.L, s + 2)), X = c.x - a.x, Y = c.y - a.y, l = hyp(X, Y) || 1; for (const o of [-7, -3, 1, 5, 8]) put(q.x + Y / l * o, q.y - X / l * o); }
+  for (const e of route.opp) { const m = e.bb; if (m[0] > cam.x + 240 || m[2] < cam.x - 240 || m[1] > cam.y + 240 || m[3] < cam.y - 240) continue; for (let t = 0; t <= e.L; t += 5) { const q = at(e, 0, t); if (hyp(q.x - cam.x, q.y - cam.y) < 240) for (const o of [-e.w / 2, 0, e.w / 2]) put(q.x + q.dy * o, q.y - q.dx * o); } }
+  P.sort((a, b) => a[0] - b[0]); const A = P.map(p => p[0]);
+  for (const b of L) {
+    let k = b.h; if (k > 6) k = Math.min(k, Math.max(8, (leeway(b, sx, sy) - .4) / lift)); if (k > 2) {
+      const Q = b.p0.map(([x, y]) => [x * sy - y * sx, x * sx + y * sy]); let lo = 1e9, hi = -1e9, f0 = 1e9; for (const q of Q) { if (q[0] < lo) lo = q[0]; if (q[0] > hi) hi = q[0]; if (q[1] < f0) f0 = q[1]; }
+      let i = 0, j = A.length; while (i < j) { const m = i + j >> 1; A[m] < lo ? i = m + 1 : j = m; }
+      for (; i < A.length && A[i] <= hi; i++) { const [a, f] = P[i]; if (f < f0) continue; let top = -1e9; for (let n = 0; n < Q.length; n++) { const u = Q[n], v = Q[(n + 1) % Q.length]; if (u[0] > a === v[0] > a) continue; const y = u[1] + (v[1] - u[1]) * (a - u[0]) / (v[0] - u[0]); if (y <= f && y > top) top = y; } if (top > -1e9) k = Math.min(k, Math.max(1.4, (f - top - .5) / lift)); }
+    }
+    b.aim = k; if (b.low === undefined || b.up < .1) b.low = k; else b.low += (k - b.low) * step;
+  }
+}
+function shade(L, cap) {
+  g.fillStyle = '#040a16'; for (const [m, a] of sim && slow > 20 ? [[.62, .3]] : [[.72, .15], [.5, .2]]) { g.beginPath(); for (const b of L) { const k = Math.round(Math.min(cap * .7, b.h, sim ? b.low : b.top === undefined ? 1e9 : b.top) * m * b.up * 8) / 8, key = m === .5 ? 'sh2' : 'sh1'; let S = b[key]; if (!S || S.k !== k) { cast(b, k); S = b[key] = b.sh; S.k = k; } for (const p of S) { g.moveTo(p[0][0], p[0][1]); for (let i = 1; i < p.length; i++) g.lineTo(p[i][0], p[i][1]); g.closePath(); } } g.globalAlpha = a; g.fill(); } g.globalAlpha = 1;
+}
+// trees in the gardens of small houses, never on a road or inside a neighbour; one map square at a time
+let sown = 0;
+function gardens(c, i, j) {
+  if (c.y || sown > 0) return c.y || []; sown++; const o = c.y = [], ids = [...new Set([[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].flatMap(([a, b]) => [...grid.get(i + a + ',' + (j + b)) || []]))].map(k => E[k]).filter(e => e && !e.tun);
+  for (const b of c) { if (b.r === undefined) look(b); if (b.h > 9 || !b.small || b.r % 5 > 3) continue; const w = b.w0[b.r % 4], q = b.p0[b.r % 4], d = 3.2 + b.r % 3, x = q[0] + w.nx * d, y = q[1] + w.ny * d; if (c.some(n => hyp(n.x - x, n.y - y) < Math.max(n.w0 ? Math.max(n.w0[0].l, n.w0[1].l) * .5 : 9, 6) + 2.2)) continue; if (ids.some(e => x > e.bb[0] - 14 && x < e.bb[2] + 14 && y > e.bb[1] - 14 && y < e.bb[3] + 14 && apart(x, y, e.p) < W[e.c] * .5 + 4)) continue; o.push(x, y, 2 + b.r % 7 * .17); }
+  return o;
+}
+// four soft round crowns, drawn once and then stamped
+function leaves() {
+  return leafy = [['#1d5340', '#2f7a58', '#6db98a'], ['#20583a', '#3a8553', '#82c58b'], ['#1a4f45', '#2b7768', '#66b5a0'], ['#2a5a38', '#478650', '#93c588']].map(([a, b, c], k) => { const e = document.createElement('canvas'), S = 128; e.width = e.height = S; const x = e.getContext('2d'), G = x.createRadialGradient(50, 44, 4, 64, 64, 56); G.addColorStop(0, c); G.addColorStop(.45, b); G.addColorStop(.93, a); G.addColorStop(1, a + '00'); x.fillStyle = G; x.beginPath();
+    for (let q = 0; q <= 72; q++) { const t = q / 72 * 2 * PI, r = 54; x.lineTo(64 + r * Math.cos(t), 64 + r * Math.sin(t)); } x.fill(); return e; });
+}
+// streets around one map square in small buckets, to ask how far a roof may lean before it covers asphalt
+const SQ = 50; let nets = new Map(), netN = 0;
+function streetsAt(i, j) {
+  const k = i + ',' + j; let m = nets.get(k); if (m && m.n === netN) return m; m = new Map(); m.n = netN; nets.set(k, m); if (nets.size > 160) nets.delete(nets.keys().next().value);
+  const X0 = i * CELL - 90, X1 = X0 + CELL + 180, Y0 = j * CELL - 90, Y1 = Y0 + CELL + 180, ids = new Set(); for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const id of grid.get((i + a) + ',' + (j + b)) || []) ids.add(id);
+  for (const id of ids) { const e = E[id]; if (!e || e.tun || e.c > 6 || e.bb[0] > X1 || e.bb[2] < X0 || e.bb[1] > Y1 || e.bb[3] < Y0) continue; const w = e.w / 2; for (let n = 1; n < e.p.length; n++) { const [ax, ay] = e.p[n - 1], [bx, by] = e.p[n], lx = Math.min(ax, bx) - w, hx = Math.max(ax, bx) + w, ly = Math.min(ay, by) - w, hy = Math.max(ay, by) + w; if (lx > X1 || hx < X0 || ly > Y1 || hy < Y0) continue; const S = [ax, ay, bx, by, w]; for (let u = Math.floor(Math.max(lx, X0) / SQ); u <= Math.floor(Math.min(hx, X1) / SQ); u++) for (let v = Math.floor(Math.max(ly, Y0) / SQ); v <= Math.floor(Math.min(hy, Y1) / SQ); v++) { const q = u * 1e5 + v, l = m.get(q); l ? l.push(S) : m.set(q, [S]); } } }
+  return m;
+}
+function leeway(b, sx, sy) {
+  const bin = Math.round(Math.atan2(sx, sy) / PI * 18) + 18; if (b.lb === bin && b.ln === netN) return b.ll; b.lb = bin; b.ln = netN; const P = b.p0 || b.p; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, best = 60;
+  for (const [x, y] of P) { x0 = Math.min(x0, x, x + sx * 45); x1 = Math.max(x1, x, x + sx * 45); y0 = Math.min(y0, y, y + sy * 45); y1 = Math.max(y1, y, y + sy * 45); }
+  const m = streetsAt(Math.floor(b.x / CELL), Math.floor(b.y / CELL)), did = new Set(), Q = P.length < 9 ? P.concat(P.map((a, i) => { const c = P[(i + 1) % P.length]; return [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2]; })) : P;
+  for (let u = Math.floor(x0 / SQ); u <= Math.floor(x1 / SQ); u++) for (let v = Math.floor(y0 / SQ); v <= Math.floor(y1 / SQ); v++) for (const S of m.get(u * 1e5 + v) || []) { if (did.has(S)) continue; did.add(S);
+    const [ax, ay, bx, by, w] = S, X = bx - ax, Y = by - ay, l = hyp(X, Y) || 1, nx = -Y / l, ny = X / l, f = nx * sx + ny * sy, e = (X * sx + Y * sy) / l; if (Math.abs(f) < .05) continue;
+    for (const [x, y] of Q) { const d = nx * (x - ax) + ny * (y - ay); if (d * f > 0 && Math.abs(d) > w || Math.abs(d) <= w && d * f > 0) continue; const t = Math.max(0, (Math.abs(d) - w) / Math.abs(f)); if (t >= best) continue; const o = ((x - ax) * X + (y - ay) * Y) / l + e * t; if (o > -w * .6 && o < l + w * .6) best = t; } }
+  return b.ll = best;
+}
+function city(z, x0, y0, x1, y1) {
+  const I0 = Math.floor(x0 / CELL), I1 = Math.floor(x1 / CELL), J0 = Math.floor(y0 / CELL), J1 = Math.floor(y1 / CELL), goal = route && route.goal;
+  if (sim ? (sim.f < 1 || sim.free) && z < 2.6 : z < .8) { // further out: flat roofs in their colours over one shadow, ready-made per map square
+    const Q = [], N = C.roofs.length; for (let i = I0; i <= I1; i++) for (let j = J0; j <= J1; j++) { const c = blds.get(i + ',' + j); if (!c) continue; if (!c.lo) { c.lo = C.roofs.map(() => new Path2D()); c.hi = new Path2D(); c.all = new Path2D(); c.forEach(b => { if (b.r === undefined) look(b); for (const P of [b.h > 13 ? c.hi : c.lo[b.r % N], c.all]) { b.p.forEach((q, n) => n ? P.lineTo(q[0], q[1]) : P.moveTo(q[0], q[1])); P.closePath(); } }); } Q.push(c); }
+    g.globalAlpha = Math.min(1, (z - .26) / .12); g.save(); g.translate(2.6, -1.5); g.fillStyle = '#040a1650'; for (const c of Q) g.fill(c.all); g.restore(); C.roofs.forEach((k, n) => { g.fillStyle = tone(k, -.12); for (const c of Q) g.fill(c.lo[n]); }); g.fillStyle = '#6484b4'; for (const c of Q) g.fill(c.hi);
+    if (goal) { g.fillStyle = C.me; g.beginPath(); goal.p.forEach((q, n) => n ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.fill(); } g.globalAlpha = 1; if (z < .5 || sim) return;
+  }
+  const far = z < .8, lift = sim ? Math.tan(sim.tilt * PI / 180) : .62 * Math.min(1, Math.max(0, (z - .8) / .5)), sx = Math.sin(cam.r), sy = Math.cos(cam.r), ux = sx * lift, uy = sy * lift, cap = sim ? 42 : 40, L = [], TR = [], R = sim ? 230 : 1e9, near = (x, y) => !sim || hyp(x - cam.x, y - cam.y) < R, clock = performance.now(), up0 = (t, x, y) => { let v = calm ? 1 : Math.min(1, (clock - (t || 0)) / 700); if (v < 1 && !sim) draw(); if (sim) v *= Math.max(0, Math.min(1, (R + 25 - hyp(x - cam.x, y - cam.y)) / 70)); return v * (2 - v); }; sown = 0;
+  for (let i = I0; i <= I1; i++) for (let j = J0; j <= J1; j++) {
+    const k = i + ',' + j, c = blds.get(k), a = trees.get(k); if (c && !far) for (const b of c) if (b.x > x0 - 40 && b.x < x1 + 40 && b.y > y0 - 60 && b.y < y1 + 40) { if (b.r === undefined) look(b); b.d = b.x * sx + b.y * sy; b.up = up0(c.born, b.x, b.y); if (b.up > .02) L.push(b); }
+    const add = (x, y, s) => { if (x > x0 - 9 && x < x1 + 9 && y > y0 - 14 && y < y1 + 9 && near(x, y) && (s *= up0(c && c.born, x, y)) > .1) TR.push({ x, y, s, d: x * sx + y * sy, t: 1 }); };
+    if (a) for (let n = 0; n < a.length; n += 2) add(i * CELL + a[n], j * CELL + a[n + 1], 2.7 + (a[n] * 7 + a[n + 1] * 3) % 5 * .42);
+    if (c && !far) { const y = gardens(c, i, j); for (let n = 0; n < y.length; n += 3) add(y[n], y[n + 1], y[n + 2]); if (!c.y && !sim) { clearTimeout(city.t); city.t = setTimeout(draw, 30); } }
+  }
+  if (sim) clearView(L, lift, sx, sy); else if (lift > .02) { const t0 = performance.now(); let late = false; for (const b of L) { if (b.h < 3) { b.top = b.h; continue; } if ((b.ln !== netN || b.lb === undefined) && performance.now() - t0 > 7) { late = true; if (b.top === undefined) b.top = 2; continue; } b.aim1 = Math.min(b.h, Math.max(1.6, (leeway(b, sx, sy) - .4) / .62)); if (b.top === undefined || b.up < .3) b.top = b.aim1; else if (Math.abs(b.aim1 - b.top) > .1) { b.top += (b.aim1 - b.top) * (calm ? 1 : .22); late = true; } } if (late) draw(); } if (!far) shade(L, cap);
+  g.beginPath(); for (const t of TR) { const X = t.x + t.s * .9, Y = t.y - t.s * .55; g.moveTo(X + t.s, Y); g.arc(X, Y, t.s, 0, 6.3); } g.fillStyle = '#040a1640'; g.fill();
+  if (!leafy) leaves(); const M = g.getTransform(), cr = Math.cos(-cam.r), sr = Math.sin(-cam.r), ma = M.a * cr + M.c * sr, mb = M.b * cr + M.d * sr, mc = M.a * sr - M.c * cr, md = M.b * sr - M.d * cr, sec = Math.sqrt(1 + lift * lift), stand = Math.min(1, lift / .5);
+  const stamp = t => { const w = t.s * 2.3, h = w * sec, up = t.s * (lift * 1.5) + h / 2; g.setTransform(ma, mb, mc, md, M.a * t.x + M.c * t.y + M.e, M.b * t.x + M.d * t.y + M.f); g.drawImage(leafy[Math.abs(Math.round(t.x * 3 + t.y)) % 4], -w / 2, -h / 2 - (up - h / 2) * stand, w, h); g.setTransform(M); };
+  L.push(...TR); L.sort((a, b) => b.d - a.d); g.lineJoin = 'round'; const hair = Math.max(.12, .5 / z), poly = (P, c) => { g.beginPath(); P.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.closePath(); g.fillStyle = g.strokeStyle = c; g.fill(); g.lineWidth = hair; g.stroke(); };
+  for (const b of L) {
+    if (b.t) { stamp(b); continue; }
+    const hot = b === goal, tall = b.h > 13, k = Math.min(cap, b.h, sim ? b.low : b.top === undefined ? 1e9 : b.top) * b.up, p = b.p, N = p.length, dx = ux * k, dy = uy * k, wall = hot ? C.me : tall ? C.tall[b.r % 5] : C.walls[b.r % 4], roof = hot ? mix(C.me, '#ffffff', .22) : b.big ? '#4a5775' : tall ? mix(wall, '#ffffff', .2) : C.roofs[b.r % C.roofs.length], fine = z > 1.7 && near(b.x, b.y) && (!sim || hyp(b.x - cam.x, b.y - cam.y) < 170);
+    if (lift > .02) {
+      for (let i = 0; i < N; i++) { const w = b.w[i]; if (w.nx * sx + w.ny * sy >= 0) continue; const a = p[i], q = p[(i + 1) % N]; poly([a, q, [q[0] + dx, q[1] + dy], [a[0] + dx, a[1] + dy]], tone(wall, w.lit * .75 - .2)); }
+      if (fine && tall) for (let i = 0; i < N; i++) { // floors as fine lines; at night some rooms glow
+        const w = b.w[i]; if (w.nx * sx + w.ny * sy >= 0) continue; const a = p[i], q = p[(i + 1) % N], n = Math.min(16, Math.max(2, Math.floor(k / 3.4))); g.beginPath(); for (let v = 1; v < n; v++) { const t = v / n; g.moveTo(a[0] + dx * t, a[1] + dy * t); g.lineTo(q[0] + dx * t, q[1] + dy * t); } g.lineCap = 'butt'; g.strokeStyle = '#0b1730'; g.globalAlpha = .3; g.lineWidth = .55; g.stroke(); g.globalAlpha = 1; g.lineCap = 'round';
+        if (!C.night || w.l < 5) continue; const m = Math.floor(w.l / 3.2); g.beginPath(); for (let v = 0; v < n; v++) for (let u = 0; u < m; u++) if ((b.r + u * 37 + v * 61 + i * 13) * 7919 % 100 < 24) { const t0 = (u + .38) / m, t1 = (u + .62) / m, h = (v + .5) / n; g.moveTo(a[0] + (q[0] - a[0]) * t0 + dx * h, a[1] + (q[1] - a[1]) * t0 + dy * h); g.lineTo(a[0] + (q[0] - a[0]) * t1 + dx * h, a[1] + (q[1] - a[1]) * t1 + dy * h); } g.strokeStyle = C.lamp; g.globalAlpha = .2; g.lineWidth = 2; g.stroke(); g.globalAlpha = .85; g.lineWidth = .8; g.stroke(); g.globalAlpha = 1;
+      }
+      else if (fine && C.night && b.r % 3) for (let i = 0; i < N; i++) { const w = b.w[i]; if (w.nx * sx + w.ny * sy >= 0 || w.l < 6) continue; const a = p[i], q = p[(i + 1) % N]; g.beginPath(); for (const t of b.r % 2 ? [.3] : [.35, .68]) { const X = a[0] + (q[0] - a[0]) * t + dx * .5, Y = a[1] + (q[1] - a[1]) * t + dy * .5, e = .55 / w.l; g.moveTo(X - (q[0] - a[0]) * e, Y - (q[1] - a[1]) * e); g.lineTo(X + (q[0] - a[0]) * e, Y + (q[1] - a[1]) * e); } g.strokeStyle = C.lamp; g.globalAlpha = .2; g.lineWidth = 2.4; g.stroke(); g.globalAlpha = .85; g.lineWidth = .95; g.stroke(); g.globalAlpha = 1; }
+    }
+    const T = p.map(c => [c[0] + dx, c[1] + dy]); let f = tone(roof, .1); if (fine) { f = g.createLinearGradient(b.hi[0] + dx, b.hi[1] + dy, b.lo[0] + dx, b.lo[1] + dy); f.addColorStop(0, tone(roof, .75)); f.addColorStop(1, tone(roof, -.15)); } poly(T, f);
+    if (fine) { g.strokeStyle = tone(roof, 1); g.globalAlpha = .55; g.lineWidth = .3; g.stroke(); g.globalAlpha = 1; }
+  }
+}
+function setBlocks(bl, t) {
+  for (const [i, j, R, Q] of bl) {
+    const a = [], I = i - OX / CELL, J = j - OY / CELL, X = I * CELL, Y = J * CELL;
+    for (let n = 0; n < R.length; n += 6) { const x = X + R[n + 1] / 2, y = Y + R[n + 2] / 2, w = Math.max(1.5, R[n + 3] / 4 - .8), d = Math.max(1.5, R[n + 4] / 4 - .8), t = R[n + 5] * PI / 180, c = Math.cos(t), s = Math.sin(t); a.push({ h: R[n], x, y, p: [[-w, -d], [w, -d], [w, d], [-w, d]].map(([u, v]) => [x + u * c - v * s, y + u * s + v * c]) }); }
+    for (const q of Q) { const p = []; for (let n = 1; n < q.length; n += 2) p.push([X + q[n] / 2, Y + q[n + 1] / 2]); a.push({ h: q[0], x: p.reduce((s, c) => s + c[0], 0) / p.length, y: p.reduce((s, c) => s + c[1], 0) / p.length, p }); }
+    const k = I + ',' + J, o = blds.get(k); if (o) { o.push(...a); o.lo = o.y = o.lawn = null; } else { blds.set(k, a); a.born = performance.now(); } t.ck.push(k);
+  }
+}
+// light up the building you are going to
+function setGoal() { if (!route || !B) return; let bd = 45; route.goal = null; const i = Math.floor(B.x / CELL), j = Math.floor(B.y / CELL); for (let a = -1; a < 2; a++) for (let c = -1; c < 2; c++) for (const b of blds.get(i + a + ',' + (j + c)) || []) { const d = hyp(b.x - B.x, b.y - B.y); if (d < bd) bd = d, route.goal = b; } }
+function puck(p) {
+  g.save(); g.translate(p.x, p.y); g.rotate(-p.h); const k = Math.max(1, 13 / cam.z / 2.6); g.scale(k, k); const G = g.createRadialGradient(0, 0, 0, 0, 0, 6.5); G.addColorStop(0, C.me + '77'); G.addColorStop(1, C.me + '00'); g.fillStyle = G; g.beginPath(); g.arc(0, 0, 6.5, 0, 7); g.fill();
+  g.shadowColor = '#000a'; g.shadowBlur = 14; g.shadowOffsetY = 5; g.beginPath(); g.moveTo(0, 3); g.lineTo(2.1, -2.2); g.lineTo(0, -1.1); g.lineTo(-2.1, -2.2); g.closePath(); g.lineJoin = 'round';
+  g.strokeStyle = C.meD; g.lineWidth = 1.1; g.stroke(); g.shadowColor = 'transparent'; g.fillStyle = '#fff'; g.fill(); g.restore();
+}
+function cars() {
+  if (sim.show) return puck(pose(Math.min(route.L, sim.show.g)));
+  const V = sim.live; if (V) return puck(V.off && V.h !== null ? { x: V.x, y: V.y, h: V.h } : pose(sim.s)); // never invented traffic in a real drive
+  const s = sim.s;
+  for (let k = Math.floor((s - 40) / 95); k < (s + 230) / 95; k++) { const q = ((k * 95 - sim.t * 9) % 95 + 95) % 95 + Math.floor(k) * 95 - 0; if (q < 0 || q > route.L) continue; const o = onRoute(q); if (o.one || route.tun[Math.floor(q / STEP)] || route.und[Math.floor(q / STEP)] || onRoute(q - 9).one || onRoute(q + 9).one || route.man.some(m => q > m.s - 14 && q < m.end + 14)) continue; const p = pose(q, -1); p.h += PI; car(p, C.light ? '#8f2f2a' : '#ffb3ab'); }
+  if ($('lead').checked && s + 17 < route.L) car(pose(s + 17), '#dfe7e3');
+  puck(pose(s));
+}
+const nextM = () => route.man.find(m => m.end > sim.s + .5) || route.man[route.man.length - 1];
+let banM = null;
+// posted limit from the map; 50 is Queensland's default on local streets with no sign
+const limit = e => e.v ? { v: e.v, sure: true } : !e.far && e.c >= 5 && e.c < 7 ? { v: 50, sure: false } : { v: '?', sure: false };
+let limK = '';
+function speed() {
+  let i = sim.seg || 0; const Q = route.segs; if (Q[i] && Q[i].s0 > sim.s) i = 0; while (i < Q.length - 1 && Q[i].s1 <= sim.s) i++; sim.seg = i;
+  let l = limit(Q[i].e); if (l.v === '?' && Q[i].e.ring && sim.lim) l = sim.lim; sim.lim = l; const k = l ? l.v + '' + l.sure : ''; if (k === limK) return; const had = limK; limK = k; const el = $('lim'); el.hidden = !l; if (!l) return;
+  $('limv').textContent = l.v; $('limt').textContent = l.sure ? 'km/h' : l.v === '?' ? T('prati znak') : T('ako nema znaka'); el.setAttribute('aria-label', l.v === '?' ? T('Ograničenje nije poznato, prati znak') : T('Ograničenje ') + l.v + ' km/h'); if (!calm) $('limv').animate([{ transform: 'scale(1)' }, { transform: 'scale(1.22)' }, { transform: 'scale(1)' }], { duration: 520, easing: 'cubic-bezier(.22,1,.3,1)' });
+  if (had && l.v !== '?' && parseInt(had) !== l.v && !sim.ask) say(T('Ograničenje ') + l.v, 0);
+}
+function laneIcon(t) { let d = ''; if (/t/.test(t) || !t) d += 'M12 21V4M7.500 8.500 12 4l4.500 4.500'; if (t.includes('l')) d += 'M12 21v-6c0-3-2-4-6-4M9 7.500 5.500 11 9 14.500'; if (t.includes('r')) d += 'M12 21v-6c0-3 2-4 6-4M15 7.500 18.500 11 15 14.500'; return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"><path d="' + d + '"/></svg>'; }
+let rowK = ''; function laneRow() {
+  const p = sim.ask || !route.pick ? null : route.pick.find(p => p.s > sim.s + 3 && p.a <= sim.s && p.s - sim.s < 420), k = p ? p.s + ':' + p.i : ''; if (k === rowK) return; rowK = k; const el = $('lrow'); el.hidden = !p; banM = null; if (!p) return;
+  el.innerHTML = Array.from({ length: p.n }, (_, i) => { const t = p.T ? p.T[i] : i === p.n - 1 && p.w === 'r' ? 'r' : 't', ok = p.T && p.sure ? t.includes(p.w) || p.w === 't' && !t : i === p.i; return `<i${ok ? ' class="on"' : ''}>${laneIcon(t)}</i>`; }).join(''); el.setAttribute('role', 'img'); el.setAttribute('aria-label', p.i === 0 ? T('Vozi lijevom trakom.') : p.i === p.n - 1 ? T('Koristi desnu traku') : T('Koristi srednju traku'));
+}
+// the driver moved the map: it stays there until the button is tapped or nothing was touched for 12 seconds
+function loose() { if (!sim || sim.f < 1 || sim.show || sim.ask || !sim.run) return false; if (!sim.free) { sim.free = { t: 0, s: sim.s }; sim.back = null; } sim.free.t = performance.now(); return true; }
+function recentre() { if (!sim || !sim.free) return; const p = pose(sim.s), x = cam.x - p.x, y = cam.y - p.y, l = hyp(x, y), k = Math.min(1, 400 / (l || 1)); sim.free = null; sim.back = [x * k, y * k]; }
+// from a finger on the tilted map to the place under it
+function under(px, py) { const t = sim.tilt * PI / 180, Y = Math.max(-fy() * .8, py - fy()), d = Math.max(-900, 900 * Y / Math.max(120, 900 * Math.cos(t) + Y * Math.sin(t))), k = 900 / (900 - d * Math.sin(t)); return wor((px - fx()) / k + vw / 2, d + 1200); }
+function grab(from, to, f = 1, turn = 0) {
+  if (!loose()) return; const a = under(...from); cam.z = Math.max(.3, Math.min(12, cam.z * f)); cam.r = wrap(cam.r - turn); const b = under(...to), x = a[0] - b[0], y = a[1] - b[1], l = hyp(x, y), k = Math.min(1, 1200 / cam.z / (l || 1)); cam.x += x * k; cam.y += y * k;
+  let bd = 1e18; for (let i = 0; i < route.mid.length; i += 4) { const q = route.mid[i], d = (q[0] - cam.x) ** 2 + (q[1] - cam.y) ** 2; if (d < bd) bd = d, sim.free.s = i * STEP; }
+}
+function banner() { { const b = $('rec'), on = !!sim.free; if (b.hidden === on) { b.hidden = !on; if (on) b.style.bottom = innerHeight - $('ctl').getBoundingClientRect().top + 10 + 'px'; } }
+  laneRow();
+  speed(); const mw = onRoute(sim.s).mw && onRoute(sim.s + 40).mw;
+  const m = sim.ask && sim.ask.m === 'start' ? null : nextM(), d = m ? m.s - sim.s : 0, st = m && m.how && sim.big && !sim.ask ? sim.s >= m.at[2] - 3 ? 2 : sim.s >= Math.min(m.at[1], m.s) - 4 ? 1 : 0 : -1, key = (sim.ask ? 'ask' : '') + st + (m ? route.man.indexOf(m) + ':' + (d > 12 ? dist(d) : 'sad') : 'start') + (mw ? 'mw' : '');
+  if (key === banM) return; banM = key; requestAnimationFrame(() => { { const y = $('ban').offsetTop + $('ban').offsetHeight + 12 + 'px'; $('lim').style.top = y; } });
+  const O = route.whole || route, done = (route.base + sim.s) / O.L; $('lm').textContent = hours(O.t * (1 - done)); $('lk').innerHTML = dist(O.km * (1 - done), 1) + (sim.live ? '' : '<small>' + T('simulacija') + '</small>'); if (!m) { $('bi').innerHTML = icon({ k: 'go' }); $('bd').textContent = T('Krećemo'); $('bt').textContent = T('Ti si bijela strelica'); $('bs').textContent = ''; $('nl').hidden = true; return; }
+  const [t, n, s] = text(m), far = d > 300, lanes = mw && d > 150; $('lanes').toggleAttribute('hidden', !lanes); $('tip').classList.toggle('mw', !!lanes); $('shield').toggleAttribute('hidden', !!lanes); $('bi').innerHTML = icon(m); $('bd').textContent = m.k === 'end' && d <= 12 ? T('Cilj') : d > 12 ? dist(d) : T('Sada'); $('bt').textContent = t; $('bs').textContent = n; let nl = m.lim && m.lim.v !== '?' && d <= 300 && m.k !== 'end' && m.k !== 'on' ? m.lim : null; if (nl && String(nl.v) === $('limv').textContent) nl = null; $('nl').hidden = !nl; if (nl) $('nl').textContent = nl.v;
+  if (!lanes) $('tt').textContent = far ? T('Drži se lijevo.') : m.k === 'ring' ? T('Uđi ulijevo.') : m.k === 'turn' ? T('Skreni pa ostani lijevo.') : m.k === 'end' ? T('Parkiraj uz lijevi rub.') : T('Ostani lijevo.'); if (lanes) { $('tt').textContent = T('Vozi lijevom trakom.'); $('ts').textContent = T('Desna je samo za preticanje.'); return; } if (st >= 0) { $('tt').textContent = `${st + 1}. ${m.how[st]}`; $('ts').textContent = st < 2 ? T('Zatim: ') + m.how[st + 1] : T('Drži se lijevo.'); return; } $('ts').textContent = far ? T('Sredina ceste mora biti desno od tebe.') : m.k === 'end' ? T('Stigao si na odredište.') : s;
+}
+// a calm recorded voice: short phrases played back to back; street names stay on the screen
+let au = null, clips = null, tape = {}, playing = [];
+const Actx = window.AudioContext || window.webkitAudioContext;
+async function tapeOf(l) { if (!clips) clips = await (await fetch('voice.json')).json(); if (!tape[l]) tape[l] = fetch('voice-' + l + '.mp3').then(r => r.arrayBuffer()).then(b => new Promise((ok, no) => au.decodeAudioData(b, ok, no))).catch(e => { tape[l] = null; throw e; }); return tape[l]; }
+function wake() { if (!Actx) return; if (!au) { try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { } au = new Actx(); } if (au.state !== 'running') au.resume().catch(() => { }); tapeOf(lang).catch(() => { }); }
+for (const e of ['pointerup', 'keydown']) addEventListener(e, wake, true);
+// whole sentences first, single phrases only when there is no recording of the whole
+const atom = {}, atoms = l => atom[l] || (atom[l] = new Set(Object.keys(clips[l]).flatMap(k => k.split('. ')))); const parts = t => { if (!clips) return []; const c = clips[lang], P = (t.replace(/→/g, '. ').match(/[^.:!]+/g) || []).map(p => p.trim()).filter(p => atoms(lang).has(p)), o = []; for (let i = 0; i < P.length;) { let k = P.length - i; while (k && !c[P.slice(i, i + k).join('. ')]) k--; if (k) o.push(P.slice(i, i + k).join('. ')); i += k || 1; } return o; };
+// 2 = danger, cuts in at once · 1 = directions, wait for the sentence to finish · 0 = nice to know, only in a quiet moment
+const talk = { end: 0, next: null, id: 0, last: '', at: 0, tm: 0 };
+async function say(t, lvl = 1) {
+  if (!$('voice').checked || !au) return; const now = performance.now(), it = { t, lvl, at: now }; if (lvl < 2 && t === talk.last && now - talk.at < 8000) return;
+  if (lvl === 2) { if (t === talk.last && now < talk.end) return; hush(); return speak(it); }
+  if (now < talk.end + 500) { if (lvl || !talk.next) talk.next = it; return waitTurn(); }
+  if (!lvl && busySoon()) return; speak(it);
+}
+// a direction is about to be spoken, so small talk stays quiet
+function busySoon() { if (!sim || !route) return false; const m = nextM(), v = Math.max(8, sim.live ? sim.live.v || 0 : 14); return !!m && m.s - sim.s > 0 && (m.s - sim.s < v * 9 || !m.said && Math.abs(m.s - sim.s - Math.max(160, v * 15)) < v * 5); }
+function waitTurn() { clearTimeout(talk.tm); talk.tm = setTimeout(() => { const n = talk.next, now = performance.now(); if (now < talk.end + 450) return waitTurn(); talk.next = null; if (n && now - n.at < (n.lvl ? 7000 : 3000) && (n.lvl || !busySoon())) speak(n); }, Math.max(30, talk.end + 500 - performance.now())); }
+async function speak(it) {
+  const id = ++talk.id, l = lang; talk.last = it.t; talk.at = performance.now(); talk.end = talk.at + 2500; let b; const off = () => { if (id === talk.id) talk.end = 0; };
+  try { b = await tapeOf(l); if (au.state !== 'running') await Promise.race([au.resume(), new Promise(r => setTimeout(r, 1200))]); } catch { return off(); }
+  if (id !== talk.id) return; if (l !== lang || au.state !== 'running' || !$('voice').checked) return off(); const P = parts(it.t); if (!P.length) return off();
+  const G = au.createGain(); G.connect(au.destination); let at = au.currentTime + .05; const t0 = at; for (const p of P) { const [o, d] = clips[l][p], n = au.createBufferSource(); n.buffer = b; n.connect(G); n.start(at, o, d); at += d + (/^(In|Za) \d/.test(p) ? .06 : .3); playing.push({ n, G }); }
+  talk.end = performance.now() + (at - t0) * 1000; const mine = playing; setTimeout(() => { if (playing === mine && id === talk.id) playing = []; }, (at - t0) * 1000 + 100); if (talk.next) waitTurn();
+}
+const hush = () => { clearTimeout(talk.tm); talk.next = null; talk.id++; talk.end = 0; for (const { n, G } of playing) try { G.gain.setTargetAtTime(0, au.currentTime, .03); n.stop(au.currentTime + .15); } catch { } playing = []; };
+const QS = 'Dodirni A ili B.';
+function askAt() { const Q = sim.ask.pts.map(p => prj(p[0], p[1])), dx = Q[1][0] - Q[0][0], dy = Q[1][1] - Q[0][1], d = hyp(dx, dy) || 1, k = Math.max(0, (54 - d) / 2); return [[Q[0][0] - dx / d * k, Q[0][1] - dy / d * k], [Q[1][0] + dx / d * k, Q[1][1] + dy / d * k]]; }
+function ask(m) {
+  const flip = Math.random() < .5; let q, o = ['A', 'B'], pts = null;
+  const lr = s => { const p = onRoute(s), w = Math.max(p.w / 4, 2.6); return [1, -1].map(k => [p.x - p.dy * w * k, p.y + p.dx * w * k]); };
+  if (m.k === 'lane') { q = T('Autocesta. Kojom trakom voziš?'); const p = onRoute(sim.s + 17); pts = [1, -1].map(k => [p.x - p.dy * LANE * 1.6 * k, p.y + p.dx * LANE * 1.6 * k]); }
+  else if (m === 'start') { q = T('Kojom stranom voziš?'); pts = lr(sim.s + 13); }
+  else if (m.k === 'ring') { q = T('Kamo ulaziš u kružni tok?'); o = [T('Lijevo'), T('Desno')]; }
+  else { q = m.a > 0 ? T('Skrećeš desno. Kamo ulaziš?') : T('Skrećeš lijevo. Kamo ulaziš?'); const p = onRoute(m.end + 20); pts = m.dual ? [[p.x, p.y], m.dual] : lr(m.end + 17); }
+  const f = pts && flip; if (f) pts.reverse();
+  sim.ask = { m, pts, right: f ? 1 : 0, tried: false, bad: -1 }; $('q').textContent = q; $('qs').textContent = pts ? T(QS) : T('Dodirni odgovor.');
+  [0, 1].forEach(i => { $('o' + i).textContent = o[i]; $('o' + i).className = 'big'; }); $('ask').hidden = false; $('play').hidden = true; draw();
+}
+// stop, look from above, and let the arrow show the way through: 1, 2, 3
+let seen = {};
+function show(m) {
+  recentre();
+  seen[m.k + (m.a > 0)] = 1; sim.show = { m, g: m.at[0] - 14, n: -1, hold: 0 }; m.shown = true; $('ht').textContent = text(m)[0]; $('hl').innerHTML = m.how.map((t, i) => `<li><i>${i + 1}</i><b>${esc(t)}</b></li>`).join('');
+  $('play').hidden = true; $('how').hidden = false; $('ctl').classList.add('sh'); draw();
+}
+function tickShow(dt) {
+  const w = sim.show, m = w.m, A = m.at, end = A[2] + 10; if (w.hold > 0) w.hold -= dt; else w.g += dt * Math.max(6, (end - A[0]) / 6.5);
+  const n = w.g >= A[2] - 3 ? 2 : w.g >= Math.min(A[1], m.s) - 4 && w.g > A[0] + 1 ? 1 : 0;
+  if (n !== w.n && w.g >= A[0] - 1) { w.n = n; w.hold = n ? .9 : 1.5; [...$('hl').children].forEach((l, i) => l.classList.toggle('on', i === n)); if (!w.once) say(m.how[n]); if (n === 2) w.once = true; }
+  if (w.g > end) { w.g = A[0] - 14; w.n = -1; w.hold = 0; }
+  const P = [lane(A[0] - 12), ...A.map(s => lane(s)), lane(A[2] + 14)], h = pose(A[0] - 6).h, c = Math.cos(h), q = Math.sin(h), U = P.map(p => [p[0] * c - p[1] * q, p[0] * q + p[1] * c]), mm = k => [Math.min(...U.map(u => u[k])), Math.max(...U.map(u => u[k]))], [x0, x1] = mm(0), [y0, y1] = mm(1);
+  const L = flat(), top = L ? 0 : $('ban').offsetTop + $('ban').offsetHeight, bot = L ? innerHeight : $('ctl').offsetTop, z = Math.min(11, (innerWidth - (L ? SW : 0) - 90) / (x1 - x0 + 12), (bot - top - 60) / (y1 - y0 + 6)), ux = (x0 + x1) / 2, uy = (y0 + y1) / 2 - (fy() - (top + bot) / 2) / z, k = Math.min(1, dt * 3.2);
+  sim.tilt += (0 - sim.tilt) * k; cam.z += (z - cam.z) * k; cam.x += (ux * c + uy * q - cam.x) * k; cam.y += (-ux * q + uy * c - cam.y) * k; cam.r = wrap(cam.r + wrap(h - cam.r) * k);
+}
+function endShow() { if (!sim || !sim.show) return; const m = sim.show.m; m.done = true; sim.show = null; $('how').hidden = true; $('play').hidden = false; $('ctl').classList.remove('sh'); say(m.go); }
+$('hk').onclick = endShow;
+for (const b of document.querySelectorAll('.qx')) b.onclick = () => { $('ctl').classList.remove('sh'); $('how').hidden = $('ask').hidden = true; stop(); };
+function answer(i) {
+  const a = sim && sim.ask; if (!a || a.ok) return; const ok = i === a.right; if (!a.tried) { sim.n++; if (ok) sim.good++; } a.tried = true;
+  $('o' + i).className = 'big ' + (ok ? 'ok' : 'no');
+  if (!ok) { a.bad = i; $('qs').textContent = a.m.k === 'lane' ? T('Desna traka je samo za preticanje.') : a.m.k === 'ring' ? T('Tamo je suprotni smjer. Uvijek uđi ulijevo.') : T('Tamo je suprotni smjer. Sredina ceste mora biti desno od tebe.'); say(a.m.k === 'lane' ? T('Krivo. Vozi lijevom trakom.') : T('Krivo. Drži se lijevo.')); return; }
+  a.ok = true; a.bad = -1; $('qs').textContent = T('Točno!'); say(a.m === 'start' ? T('Točno. Drži se lijevo.') : a.m.k === 'lane' ? T('Točno. Vozi lijevom trakom. Desna je samo za preticanje.') : T('Točno. ') + spoken(a.m));
+  const me = sim; setTimeout(() => { if (sim !== me) return; if (a.m !== 'start') a.m.done = true; sim.ask = null; $('ask').hidden = true; $('play').hidden = false; }, 900);
+}
+async function start(go) {
+  if (!route || start.busy) return; start.busy = true; $('busy').hidden = !route.long;
+  try { if (route.long) { const w = route, R = await stretch(w, 0); if (!R || route !== w || document.body.dataset.view !== 'route') return; route = R; setGoal(); } } catch (e) { console.error(e); $('none').hidden = false; $('none').textContent = T('Karta se nije učitala. Provjeri internet i pokušaj ponovno.'); return; } finally { start.busy = false; $('busy').hidden = true; }
+  for (const m of route.man) m.done = m.said = m.said2 = m.shown = false; seen = {}; $('how').hidden = true; $('ctl').classList.remove('sh');
+  fly++; const c0 = { ...cam }, w0 = wor(fx(), fy());
+  sim = { from: { x: w0[0], y: w0[1], z: c0.z, r: c0.r }, f: calm ? 1 : 0, tilt: 0, s: 0, t: 0, n: 0, good: 0, run: true, last: performance.now() }; banM = null; limK = ''; view('drive');
+  $('ask').hidden = $('done').hidden = true; $('play').hidden = false;
+  cam = { ...sim.from }; cv.classList.add('d'); grow = 1; requestAnimationFrame(tick); return true;
+}
+// a long trip is driven in stretches: the next one is prepared early and swapped in on a calm piece of road
+const fin = () => !route.whole || route.fin;
+function roll() {
+  if (fin()) return; const left = route.L - sim.s; if (left < 9000 && !sim.next) { const S = sim, my = route; S.next = stretch(route.whole, route.base + Math.max(sim.s + 100, route.L - 2500)).then(R => { if (sim === S && route === my) S.nextR = R; else S.next = null; }).catch(() => { setTimeout(() => { S.next = null; }, 2000); }); }
+  const n = sim.nextR; if (!n || sim.ask || sim.show) return; const d = n.base - route.base, m = nextM(); if (sim.s < d + 40 || left > 160 && (m.s - sim.s < 260 || route.man.some(q => sim.s > q.s - 5 && sim.s < q.end + 60))) return;
+  for (const q of n.man) { const o = route.man.find(o => Math.abs(o.s - d - q.s) < 4 && o.k === q.k); if (o) { q.said = o.said; q.said2 = o.said2; q.done = o.done; q.shown = o.shown; } }
+  const T0 = sim.town; if (T0) { T0.qs -= d; T0.cs -= d; } route = n; sim.s -= d; if (sim.live) { sim.live.tgt -= d; sim.live.past = null; } sim.seg = 0; sim.past = null; sim.next = sim.nextR = null; banM = null; limK = ''; setGoal();
+}
+function stop() { const p = onRoute(sim.s); cam = { x: p.x, y: p.y, z: cam.z, r: cam.r }; sim = null; hush(); if (route.whole) route = route.whole; cv.classList.remove('d'); cv.style.transform = ''; view('route'); hush(); $('town').hidden = true; if (watch !== null) endLive(); requestAnimationFrame(fitRoute); }
+function finish() { recentre(); sim.run = false; $('play').hidden = true; $('done').hidden = false; $('ringp').style.strokeDashoffset = 283 * (1 - (sim.n ? sim.good / sim.n : 1)); $('ringt').textContent = sim.n ? Math.round(sim.good / sim.n * 100) + '%' : '✓'; $('score').textContent = sim.n ? (lang === 'en' ? `Right first time: ${sim.good} of ${sim.n}` : `Točno iz prve: ${sim.good} od ${sim.n}`) : T('Ruta je završena.'); }
+let sharp = 3, slow = 0; // sharpest picture the phone can keep smooth
+/* ---------- live navigation: the phone's GPS moves the arrow ---------- */
+let watch = null, lock = null;
+
+const awake = async () => { try { lock = navigator.wakeLock && await navigator.wakeLock.request('screen'); } catch { } };
+document.addEventListener('visibilitychange', () => { if (watch !== null && document.visibilityState === 'visible') awake(); });
+function goLive() {
+  if (!route) return; let ok = null; try { ok = localStorage.getItem('left-safe'); } catch { } if (!ok) return view('safe');
+  start().then(ok => { if (ok && sim) follow(); });
+}
+async function stash(R) {
+  if (!APP || window.Capacitor) return; const L = new Set(); let last = -1e9; for (let i = 0; i < R.pts.length; i++) if (R.cu[i] - last > 600) { last = R.cu[i]; for (const t of around(R.pts[i], 1200)) L.add(t); }
+  for (const u of new Set([...L].flatMap(t => ['t/' + t.pt, 'b/' + t.pb]))) try { await (await fetch(u + '.json')).arrayBuffer(); } catch { }
+}
+function follow() {
+  stash(route.whole || route);
+  sim.live = { v: 0, h: null, at: 0, off: 0, bad: 0, tgt: 0, ok: false, re: 0 }; document.body.classList.add('live'); awake(); gps(T('Tražim GPS')); say(T('Drži se lijevo.'));
+  watch = navigator.geolocation.watchPosition(fix, e => gps(e.code === 1 ? T('Uključi lokaciju za ovu aplikaciju u postavkama mobitela.') : T('Tražim GPS')), { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+}
+function endLive() { navigator.geolocation.clearWatch(watch); watch = null; document.body.classList.remove('live'); $('ww').hidden = true; gps(''); if (lock) lock.release().catch(() => { }); lock = null; }
+// a welcome sign when the road enters another suburb; it waits for a calm stretch and never takes a tap
+const KNOWN = {"Cairns City": ["🐠", "Vrata Velikog koraljnog grebena", "Gateway to the Great Barrier Reef"], "Surfers Paradise": ["🏄", "Neboderi i duga zlatna plaža", "Skyscrapers and a long golden beach"], "Broadbeach": ["🎰", "Kasino The Star i Pacific Fair", "The Star casino and Pacific Fair"], "Burleigh Heads": ["🌴", "Surferi i nacionalni park uz more", "Surfers and a national park by the sea"], "Coolangatta": ["🌊", "Slavni surferski val kod Snapper Rocksa", "The famous surf break at Snapper Rocks"], "Currumbin": ["🦜", "Šarene papige koje jedu iz ruke", "Colourful lorikeets that eat from your hand"], "Southport": ["⛵", "Zaljev Broadwater", "The Broadwater"], "Main Beach": ["🐬", "Sea World i jahte", "Sea World and yachts"], "Nerang": ["⛰️", "Vrata u brda i prašumu", "Gateway to the hinterland"], "Robina": ["🛍️", "Veliki trgovački centar i stadion", "Big shopping centre and stadium"], "Coomera": ["🎢", "Dreamworld", "Dreamworld"], "Oxenford": ["🎬", "Movie World", "Movie World"], "Mudgeeraba": ["🐴", "Selo na rubu brda", "A village at the edge of the hills"], "Springbrook": ["💧", "Slapovi i prašuma", "Waterfalls and rainforest"], "Natural Bridge": ["✨", "Slap kroz stijenu i krijesnice", "A waterfall through rock and glow worms"], "Tamborine Mountain": ["🌿", "Šetnja kroz krošnje prašume", "A walk through the rainforest canopy"], "Hope Island": ["⛳", "Golf i marine", "Golf and marinas"], "Palm Beach": ["🏖️", "Duga plaža i potok Tallebudgera", "A long beach and Tallebudgera Creek"], "Bilinga": ["✈️", "Zračna luka Gold Coast", "Gold Coast Airport"], "Varsity Lakes": ["🦆", "Jezera i staze za šetnju", "Lakes and walking paths"], "Carrara": ["🏉", "Stadion i velika tržnica", "Stadium and big markets"], "Benowa": ["🌸", "Botanički vrt", "Botanic gardens"], "Labrador": ["🐦", "Pelikani uz more", "Pelicans by the water"], "Runaway Bay": ["🛥️", "Marina i mirna voda", "Marina and calm water"], "Paradise Point": ["🌅", "Park uz Broadwater", "A park by the Broadwater"], "South Stradbroke": ["🏝️", "Pješčani otok bez mosta", "A sand island with no bridge"], "Binna Burra": ["🌳", "Staze kroz drevnu prašumu", "Trails through ancient rainforest"], "O'Reilly": ["🌉", "Viseći mostovi u krošnjama", "Rope bridges in the treetops"], "Canungra": ["🍇", "Vinograd i alpake", "A vineyard and alpacas"], "Advancetown": ["🏞️", "Jezero i brana Hinze", "Hinze Dam and its lake"], "Beenleigh": ["🥃", "Stara destilerija ruma", "An old rum distillery"], "Yatala": ["🥧", "Slavne pite iz Yatale", "The famous Yatala pies"], "Jacobs Well": ["🎣", "Ribolov i čamci", "Fishing and boats"], "Brisbane City": ["🌉", "Rijeka i most Story Bridge", "The river and Story Bridge"], "South Brisbane": ["🎡", "South Bank i kotač uz rijeku", "South Bank and the wheel by the river"], "Fortitude Valley": ["🎶", "Glazba i noćni život", "Music and nightlife"], "Fig Tree Pocket": ["🐨", "Koale u parku Lone Pine", "Koalas at Lone Pine"], "Redcliffe": ["🕺", "Rodno mjesto slave Bee Geesa", "Where the Bee Gees started out"], "Ipswich": ["🚂", "Željeznica i stare kuće", "Railways and old houses"], "Toowoomba City": ["🌷", "Grad cvijeća", "The garden city"], "Beerwah": ["🐊", "Australia Zoo", "Australia Zoo"], "Glass House Mountains": ["⛰️", "Neobične vulkanske planine", "Strange volcanic peaks"], "Caloundra": ["🏖️", "Mirne plaže", "Calm beaches"], "Mooloolaba": ["🦈", "Plaža i veliki akvarij", "Beach and a big aquarium"], "Montville": ["🏡", "Selo s pogledom na obalu", "A village with a view to the coast"], "Maleny": ["🧀", "Sir i zeleni brežuljci", "Cheese and green hills"], "Eumundi": ["🧺", "Poznata tržnica", "Famous markets"], "Noosa Heads": ["🌴", "Plaža i koale u nacionalnom parku", "Beach and koalas in the national park"], "Gympie": ["⛏️", "Grad koji je spasilo zlato", "The town gold built"], "Rainbow Beach": ["🌈", "Pijesak u mnogo boja", "Sand in many colours"], "Tin Can Bay": ["🐬", "Divlji dupini uz obalu", "Wild dolphins by the shore"], "Maryborough": ["☂️", "Rodno mjesto autorice Mary Poppins", "Birthplace of the author of Mary Poppins"], "Urangan": ["🐋", "Promatranje kitova", "Whale watching"], "Bundaberg Central": ["🥃", "Rum i šećerna trska", "Rum and sugar cane"], "Mon Repos": ["🐢", "Morske kornjače", "Sea turtles"], "Kingaroy": ["🥜", "Grad kikirikija", "The peanut town"], "Warwick": ["🌹", "Ruže i rodeo", "Roses and rodeo"], "Stanthorpe": ["🍎", "Jabuke i vino", "Apples and wine"], "Goondiwindi": ["🐎", "Slavni konj Gunsynd", "Gunsynd the famous racehorse"], "Agnes Water": ["🏄", "Najsjevernija surferska plaža", "The northernmost surf beach"], "Seventeen Seventy": ["⚓", "Ovdje je pristao James Cook", "James Cook landed here"], "Rockhampton City": ["🐂", "Grad goveda", "The beef capital"], "Yeppoon": ["🏝️", "Vrata otoka Great Keppel", "Gateway to Great Keppel Island"], "Emerald": ["💎", "Polja safira u blizini", "Sapphire fields nearby"], "Mackay": ["🍬", "Šećerna trska", "Sugar cane"], "Eungella": ["🦫", "Divlji kljunaši", "Wild platypus"], "Airlie Beach": ["⛵", "Vrata otočja Whitsunday", "Gateway to the Whitsundays"], "Bowen": ["🥭", "Mango", "Mangoes"], "Ayr": ["🍬", "Šećerna trska", "Sugar cane"], "Townsville City": ["⛰️", "Brdo Castle Hill", "Castle Hill"], "Charters Towers City": ["⛏️", "Stari grad zlata", "Old gold town"], "Tully": ["🌧️", "Jedno od najkišnijih mjesta u Australiji", "One of the wettest places in Australia"], "Mission Beach": ["🏖️", "Divlje ptice kazuari", "Wild cassowaries"], "Innisfail": ["🏛️", "Zgrade u stilu art deco", "Art deco buildings"], "Babinda": ["💧", "Kupanje kod Bouldersa", "Swimming at the Boulders"], "Kuranda": ["🚂", "Vlak kroz prašumu", "A train through the rainforest"], "Mareeba": ["☕", "Kava i rodeo", "Coffee and rodeo"], "Yungaburra": ["🌳", "Golema smokva i kljunaši", "A giant fig tree and platypus"], "Port Douglas": ["🐠", "Plaža i koraljni greben", "Beach and the reef"], "Mossman": ["🌿", "Klanac Mossman", "Mossman Gorge"], "Cape Tribulation": ["🌿", "Gdje prašuma dodiruje greben", "Where the rainforest meets the reef"], "Cooktown": ["⚓", "Cookov brod se ovdje popravljao", "Where Cook repaired his ship"], "Longreach": ["✈️", "Muzej Qantasa", "The Qantas museum"], "Winton": ["🦕", "Tragovi dinosaura", "Dinosaur footprints"], "Hughenden": ["🦕", "Dinosauri", "Dinosaurs"], "Richmond": ["🦕", "Morski fosili", "Marine fossils"], "Mount Isa City": ["⛏️", "Rudnik i rodeo", "Mining and rodeo"], "Barcaldine": ["🌳", "Drvo znanja", "The Tree of Knowledge"], "Charleville": ["🔭", "Zvjezdano nebo", "Starry skies"], "Roma": ["🐂", "Velika stočna tržnica", "Big cattle saleyards"], "Birdsville": ["🏇", "Konjske utrke u pustinji", "Horse races in the desert"], "Karumba": ["🌅", "Zalazak sunca nad morem", "Sunsets over the gulf"], "Normanton": ["🐊", "Golemi krokodil Krys", "Krys, the giant crocodile"]};
+let towns = null, tbox = [];
+const places = () => fetch('towns.json').then(r => r.json()).then(t => { towns = t.map(([n, R]) => { const P = R.map(path); let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const p of P) for (const [x, y] of p) { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); } return { n, P, b: [a, b, c, d] }; }); }).catch(() => { });
+const within = (p, x, y) => { let k = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > y) !== (p[j][1] > y) && x < (p[j][0] - p[i][0]) * (y - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) k = !k; return k; };
+const townAt = (x, y) => towns && towns.find(t => x > t.b[0] && x < t.b[2] && y > t.b[1] && y < t.b[3] && t.P.some(p => within(p, x, y)));
+function welcome(x, y, now) {
+  const W = sim.town || (sim.town = { n: null, at: 0, last: -1e9, q: null, qs: 0, c: null, cs: 0 }); if (now - W.at < 300) return; W.at = now; const t = townAt(x, y); if (!t) return;
+  if (W.c !== t.n) { W.c = t.n; W.cs = sim.s; } // borders run along streets: count it only once clearly inside
+  if (W.n === null) W.n = t.n; else if (t.n !== W.n && Math.abs(sim.s - W.cs) > 60) { W.n = t.n; W.q = t.n; W.qs = sim.s; }
+  if (!W.q || W.q !== t.n) return; if (sim.s - W.qs > 900) { W.q = null; return; } const m = nextM(), v = sim.live ? sim.live.v : 12;
+  if (m.s - sim.s < Math.max(170, v * 9) || sim.s < m.end && sim.s > m.s - 5 || now - W.last < 12000 || sim.show || sim.ask || !$('ww').hidden) return;
+  W.last = now; sign(W.q); W.q = null;
+}
+const MOOD = { sea: ['#7fd8ff', 'M2 29H62C84 29 88 4 112 4c15 0 23 10 19 18-3 6-12 4-10-2M128 29H238'], sail: ['#a9dcff', 'M2 28H92l5 4h42l8-6h-27V3c12 5 20 13 23 23H98c2-8 9-17 22-23v23h29l-3 2h92'], hills: ['#b9d9a6', 'M2 28H70l22-17 9 7 20-16 21 18 9-6 18 14h69'], city: ['#ffd79a', 'M2 28H78V16h10v12h6V9h11v19h6V2h10v26h6V12h11v16h6V18h12v10h82'], trees: ['#9fdc9f', 'M2 30H238M103 30V21M103 21a7.500 7.500 0 1 1 .1 0M121 30V18M121 18a8.500 8.500 0 1 1 .1 0M139 30V22M139 22a6.500 6.500 0 1 1 .1 0'], sun: ['#ffc58a', 'M2 28H92a28 26 0 0 1 56 0h90'], line: ['#ffffff', 'M2 17H238'] };
+const MOODS = [['sea', '🏄🌊🏖🐠🐬🏝🌅🐢🐋🦈🎣🌈🎢'], ['sail', '⛵⚓🛥🐊'], ['hills', '⛰💧⛏🏞🍇🚂🧀🍎✨🌧🦫🏡'], ['city', '🎰🛍🌉🎡🎬🎶🏛🏉🕺'], ['trees', '🌿🌳🌴🦜🐦🦆🌸🌷🌹🐨⛳🥭🍬☕🥜']];
+function sign(n) {
+  const k = KNOWN[n], el = $('town'), m = MOOD[k ? (MOODS.find(m => m[1].includes(k[0].replace('\ufe0f', ''))) || ['sun'])[0] : 'line']; $('tnw').textContent = T('Dobro došli'); $('tnn').textContent = n; $('tnn').className = n.length > 15 ? 'l' : ''; $('tnl').setAttribute('d', m[1]); el.style.setProperty('--tc', m[0]);
+  el.hidden = false; el.className = ''; void el.offsetWidth; el.className = 'go'; clearTimeout(sign.t); sign.t = setTimeout(() => { el.hidden = true; }, 5600);
+}
+function gps(t) { $('gps').textContent = t; $('gps').hidden = !t; }
+// nearest point of the route, looking around the last known place first
+function along(x, y, h, v) {
+  const c = route.cu, P = route.pts, L = sim.live; let best = null, bd = 1e9;
+  for (let i = 1; i < P.length; i++) { const p = P[i - 1], q = P[i], X = q.x - p.x, Y = q.y - p.y, l = X * X + Y * Y || 1, t = Math.max(0, Math.min(1, ((x - p.x) * X + (y - p.y) * Y) / l)), s = c[i - 1] + (c[i] - c[i - 1]) * t; let d = hyp(x - p.x - t * X, y - p.y - t * Y); const raw = d; if (h !== null && v > 2.5 && Math.abs(wrap(brg(X, Y) - h)) > 1.9) d += 60; if (L.ok && (s < sim.s - 40 || s > sim.s + 80 + v * 8)) d += 25; if (d < bd) { bd = d; best = { s, d: raw, cost: d }; } }
+  return best;
+}
+// driving against a one-way road: only when this road fits clearly better than any road I could legally be on
+function wrongWay(x, y, h, v, acc) {
+  if (h === null || v < 4 || acc > 18) return false; let bad = 1e9, good = 1e9;
+  for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const id of grid.get((Math.floor(x / CELL) + i) + ',' + (Math.floor(y / CELL) + j)) || []) { const e = E[id]; for (let m = 1; m < e.p.length; m++) { const p = e.p[m - 1], q = e.p[m], X = q[0] - p[0], Y = q[1] - p[1], l = X * X + Y * Y || 1, t = Math.max(0, Math.min(1, ((x - p[0]) * X + (y - p[1]) * Y) / l)), d = hyp(x - p[0] - t * X, y - p[1] - t * Y); if (d > 45) continue; const a = Math.abs(wrap(brg(X, Y) - h)); if (e.one && !e.ring && e.c < 7 && a > 2.7) bad = Math.min(bad, d); else if (a < .9 || !e.one && a > 2.2 || e.ring) good = Math.min(good, d); } }
+  return bad < 9 && good - bad > Math.max(7, acc * .8);
+}
+// is the car heading away from every bit of the route around here
+function aside(s, h) { for (let t = Math.max(0, s - 25); t <= Math.min(route.L, s + 25); t += 5) { const a = onRoute(Math.max(0, t - 2)), c = onRoute(Math.min(route.L, t + 2)); if (Math.abs(wrap(brg(c.x - a.x, c.y - a.y) - h)) < .7) return false; } return true; }
+function fix(p) {
+  if (!sim || !sim.live) return; const L = sim.live, C2 = p.coords, [x, y] = toXY(C2.latitude, C2.longitude), now = performance.now(), dt = (now - L.at) / 1000, acc = C2.accuracy || 10;
+  let v = C2.speed == null ? null : C2.speed / KR, h = C2.heading; const dx = x - L.x, dy = y - L.y, far = L.at ? hyp(dx, dy) : 0; if (v == null || isNaN(v)) v = L.at && dt > .2 ? Math.min(60, far / dt) * .6 + L.v * .4 : 0; h = h == null || isNaN(h) || v < 1 ? (far > 6 ? brg(dx, dy) : L.h) : wrap(h * PI / 180);
+  L.at = now; L.x = x; L.y = y; L.v = v; L.h = h; if (!onMap(x, y)) { L.ok = false; return gps(T('Nisi na karti Queenslanda')); } if (acc > 60) return gps(T('GPS signal je slab')); gps(''); if (!sim.home || hyp(x - sim.home[0], y - sim.home[1]) > 800) { sim.home = [x, y]; ensure(around({ x, y }, 1800)).catch(() => { }); }
+  const b = along(x, y, h, v); if (L.back && b && b.d <= Math.max(28, acc + 14)) { const a = onRoute(Math.max(0, b.s - 2)), c = onRoute(Math.min(route.L, b.s + 2)); if (h === null || v < 3 || Math.abs(wrap(brg(c.x - a.x, c.y - a.y) - h)) > 1.2) { L.off = .5; L.tgt = b.s; L.bad = 0; return gps(T('Okreni se kad je sigurno')); } L.back = false; } const turned = b && h !== null && v > 3 && b.d > Math.max(12, acc * .9) && aside(b.s, h); if (b && !turned && (b.cost <= Math.max(28, acc + 14) || b.d < 14 && b.cost < 45)) { L.off = 0; L.tgt = b.s; if (!L.ok || Math.abs(b.s - sim.s) > 150) sim.s = b.s; L.ok = true; }
+  else if (++L.off >= (turned && b.d > 25 || b && b.d > 60 ? 2 : 3) && now - L.re > 5000) { gps(T('Tražim novu rutu')); L.re = now; const a = snap(x, y, true, v > 2 ? h : null), e = B && snap(B.x, B.y, B.exact, null, B.st); if (a && v > 2) a.h = h; if (a && e) rethink(a, e); }
+  L.bad = wrongWay(x, y, h, v, acc) ? L.bad + 1 : Math.max(0, L.bad - 2); const on = L.bad >= 3; if (on && ($('ww').hidden || now - L.cry > 6000)) { L.cry = now; say(T('Krivi smjer! Uspori i stani uz rub kad je sigurno.'), 2); } $('ww').hidden = !on;
+}
+async function rethink(a, e) {
+  const S = sim, was = S.live.back; let back = false, whole = makeRoute(a, e, true); if (!whole || whole.L <= 5) { back = true; whole = makeRoute({ ...a, h: null }, e, true); } if (!whole || whole.L <= 5) return; const n = whole.long ? await stretch(whole, 0).catch(() => null) : whole; if (!n || sim !== S || !S.live) return;
+  route = n; alts = [whole]; setGoal(); S.s = S.live.tgt = 0; S.next = S.nextR = S.past = S.live.past = null; S.seg = 0; S.lane = false; S.live.off = 0; S.live.ok = true; banM = null; limK = ''; seen = {}; S.live.back = back; if (back) { S.live.off = .5; gps(T('Okreni se kad je sigurno')); if (!was) say(T('Okreni se udesno') + '. ' + T('Samo ako znak dopušta.'), 2); return; } gps(''); say(T('Nova ruta. ') + text(n.man[0])[0]);
+}
+function tickLive(dt, now) {
+  const L = sim.live, age = (now - L.at) / 1000; const deep = route.tun && route.tun[Math.min(route.tun.length - 1, Math.floor((sim.s + 10) / STEP))]; if (L.at && age > 6) gps(T(deep ? 'Tunel' : 'Tražim GPS')); if (!L.ok) return;
+  if ((age < 3 || deep && age < 120) && !L.off) L.tgt = Math.min(route.L, L.tgt + L.v * dt); if (L.v > .6 || Math.abs(L.tgt - sim.s) > 12) sim.s += (L.tgt - sim.s) * Math.min(1, dt * 2.6); sim.t += dt;
+  const k = Math.round(L.v * KR * 3.6), lim = sim.lim && sim.lim.sure && +sim.lim.v; L.k = k;
+  if (L.off || !$('ww').hidden) return; const m = nextM(), d = m.s - sim.s;
+  if (L.past && L.past !== m && sim.s > L.past.end + 4) { if (L.past.how) say(T('Ostani lijevo.')); L.past = null; }
+  if (sim.s > m.s - 4) L.past = m;
+  if (m.k === 'on') return;
+  if (d < Math.max(35, L.v * 4.5)) { if (!m.said2) { m.said = m.said2 = true; say(m.k === 'end' ? T('Parkiraj uz lijevi rub.') : m.how ? m.go + ' ' + m.how[1] : spoken(m)); } }
+  else if (!m.said && m.k !== 'end' && m.k !== 'on' && d < Math.max(160, L.v * 15)) { m.said = true; const n = Math.max(50, Math.round(d * KR / 50) * 50); say((lang === 'en' ? `In ${n} metres: ` : `Za ${n} metara: `) + text(m).slice(0, 2).filter(Boolean).join('. ') + (m.lane ? '. ' + T(m.lane === 'r' ? 'Koristi desnu traku' : 'Koristi srednju traku') : '')); }
+  else if (!sim.lane && d > 300 && onRoute(sim.s).mw && onRoute(sim.s + 60).mw) { sim.lane = true; say(T('Vozi lijevom trakom. Desna je samo za preticanje.'), 0); }
+  if (fin() && route.L - sim.s < 16) { say(T('Stigao si na odredište.')); finish(); navigator.geolocation.clearWatch(watch); sim.live.ok = false; }
+}
+function tick(now) {
+  if (!sim) return; const raw = now - sim.last; if (sim.f >= 1 && raw < 400) { slow = slow * .96 + raw * .04; if (slow > 23 && sharp > 1.75) { sharp = Math.max(1.75, Math.min(sharp, devicePixelRatio || 1) - .25); slow = 14; } } const dt = Math.min(.05, (now - sim.last) / 1000); sim.last = now;
+  const Z = near => sim.big ? Math.min(11, broad() / 34) : Math.min(near < 90 ? 9.4 : +(sim.lim && sim.lim.v) >= 80 ? 5.8 : 7, broad() / 38), tilt = () => { cv.style.transform = `perspective(900px) rotateX(${sim.tilt.toFixed(2)}deg)`; };
+  if (sim.f < 1) {
+    sim.f = Math.min(1, sim.f + dt / 1.7); const k = ease(sim.f), a = sim.from, p = pose(0), z = Z(999); cam = { x: p.x + (a.x - p.x) * (1 - k) * a.z / (a.z * (z / a.z) ** k), y: p.y + (a.y - p.y) * (1 - k) * a.z / (a.z * (z / a.z) ** k), z: a.z * (z / a.z) ** k, r: wrap(a.r + wrap(p.h - a.r) * k) }; sim.tilt = 46 * Math.max(0, k * 2 - 1); tilt();
+    banner(); paint(); if (sim.f >= 1 && !sim.live && !route.segs[0].e.one && $('quiz').checked) ask('start'); return requestAnimationFrame(tick);
+  }
+  roll(); { const m = nextM(), d = m.s - sim.s; sim.big = m.hard >= 2 && d < 70; }
+  sim.tilt += ((sim.free ? 46 * Math.max(0, Math.min(1, (cam.z - 1.4) / 3)) : sim.ask ? 24 : sim.big ? 30 : 46) - sim.tilt) * Math.min(1, dt * 4); tilt();
+  if (sim.show) { tickShow(dt); cv.style.transform = `perspective(900px) rotateX(${sim.tilt.toFixed(2)}deg)`; banner(); paint(); return requestAnimationFrame(tick); }
+  if (sim.live) { if (sim.run) tickLive(dt, now); }
+  else if (!sim.ask && sim.run && sim.s < route.L) {
+    const m = nextM(), d = m.s - sim.s, near = d < 45 || sim.s < m.end + 20 && sim.s > m.s - 5, prevNear = route.man.some(q => sim.s >= q.s && sim.s < q.end + 20);
+    const top = (sim.lim && +sim.lim.v || (route.segs[sim.seg || 0].e.far ? 100 : 60)) / 3.6 / KR, want = near || prevNear ? Math.min(top, 8.5) : Math.min(top, Math.sqrt(72 + 5 * Math.max(0, d - 45))), quick = $('fast').checked ? 3 : 1; sim.v = Math.max(1, Math.min(want, (sim.v || 0) + 3.2 * dt)); sim.s = Math.min(route.L, sim.s + sim.v * quick * dt); sim.t += dt;
+    const on = onRoute(sim.s).mw && onRoute(sim.s + 60).mw && onRoute(sim.s - 70).mw;
+    if (on && !sim.lane && d > 150) { sim.lane = true; if ($('quiz').checked) ask({ k: 'lane' }); else say(T('Vozi lijevom trakom. Desna je samo za preticanje.'), 0); }
+    else if (!m.shown && !m.done && m.hard !== undefined && $('expl').checked && (m.hard >= 3 || m.hard && !seen[m.k + (m.a > 0)]) && m.s - sim.s < 42 && sim.s <= m.s) show(m);
+    else if (!m.done && $('quiz').checked && (m.k === 'ring' || m.k === 'turn' && (m.two || m.dual) && Math.abs(m.a) < 2.6) && m.s - sim.s < 11 && sim.s <= m.s + 1) ask(m);
+    else if (!m.said && !m.done && m.k !== 'on' && m.s - sim.s < 120) { m.said = true; if (!(m.k === 'ring' || m.k === 'turn') || !$('quiz').checked) say(spoken(m)); }
+    if (sim.past && sim.past !== m && sim.s > sim.past.end + 4) { if (sim.past.how) say(T('Ostani lijevo.')); sim.past = null; }
+    if (sim.s > m.s - 4) sim.past = m;
+    if (sim.s >= route.L && fin()) finish();
+  }
+  const V = sim.live, p = V && V.off && V.h !== null ? { x: V.x, y: V.y, h: V.h } : pose(sim.s), near = Math.min(...route.man.map(m => sim.s < m.s ? m.s - sim.s : sim.s > m.end ? sim.s - m.end : 0));
+  if (sim.free) { if (!ptr.size && now - sim.free.t > 12000) recentre(); banner(); paint(); return requestAnimationFrame(tick); }
+  const o = sim.back; if (o) { const k = Math.exp(-dt * 4.5); o[0] *= k; o[1] *= k; if (hyp(...o) < .2) sim.back = null; }
+  cam.x = p.x + (o ? o[0] : 0); cam.y = p.y + (o ? o[1] : 0); cam.z += (Z(near) - cam.z) * Math.min(1, dt * 1.6); cam.r = wrap(cam.r + wrap(p.h - cam.r) * Math.min(1, dt * 4));
+  if (!V || V.ok) welcome(p.x, p.y, now);
+  banner(); paint(); requestAnimationFrame(tick);
+}
+
+/* ---------- controls ---------- */
+// names near the person come first: the start, the last start, or the middle of the map
+const here = () => { if (A) return A; if (B && want === 'A') return B; try { const l = JSON.parse(localStorage.getItem('left-from2')); if (l) { const [x, y] = toXY(l.la, l.lo); return { x, y }; } } catch { } const [x, y] = toXY(-28.02, 153.41); return { x, y }; };
+const ORD = { mjesto: 0, kvart: 0, ulica: 1, objekt: 2 };
+const ALIAS = { kasino: 'casino', kazino: 'casino', aerodrom: 'airport', zracna: 'airport', luka: 'airport', plaza: 'beach', bolnica: 'hospital', kolodvor: 'station', stanica: 'station', ulica: 'street', cesta: 'road', skola: 'school', crkva: 'church', most: 'bridge', ducan: 'shop', knjiznica: 'library', ljekarna: 'pharmacy', stadion: 'stadium', trznica: 'market', av: 'avenue', ave: 'avenue', st: 'street', str: 'street', rd: 'road', dr: 'drive', hwy: 'highway', pde: 'parade', tce: 'terrace', ct: 'court', cres: 'crescent', cr: 'crescent', cct: 'circuit', cir: 'circuit', crt: 'court', cl: 'close', gr: 'grove', gv: 'grove', esp: 'esplanade', tr: 'terrace', trk: 'track', bch: 'beach', nth: 'north', sth: 'south', bvd: 'boulevard', blvd: 'boulevard', pl: 'place', ln: 'lane', mt: 'mount', centre: 'center', centar: 'center' };
+const wordsOf = t => t.split(/[^a-z0-9&]+/).filter(Boolean).map(w => ALIAS[w] || (w.length > 4 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w));
+let vocab = null, near = false;
+// words of all names; new names are added to it, it is never built twice
+const bits = w => { let m = 0; for (let i = 0; i < w.length; i++) { const c = w.charCodeAt(i) - 97; if (c >= 0 && c < 26) m |= 1 << c; } return m; }, pop = x => { x -= x >>> 1 & 0x55555555; x = (x & 0x33333333) + (x >>> 2 & 0x33333333); return (x + (x >>> 4) & 0x0f0f0f0f) * 0x01010101 >>> 24; };
+function* learnG() {
+  if (!vocab || vocab.src !== idx) { vocab = new Map(); vocab.src = idx; vocab.n = 0; } const V = vocab, I = idx;
+  for (; V.n < I.length;) { const i = V.n++, o = I[i], A = wordsOf(o.k), W = o.a ? [...A, ...wordsOf(o.a)] : A, U = new Set(W); o.c = A.length; if (o.t !== 'ulica') for (let k = 1; k < W.length; k++) U.add(W[k - 1] + W[k]);
+    for (const w of U) { const a = V.get(w); if (a) a.a.push(i); else { const f = fold(w); V.set(w, { a: [i], f, m: bits(w), q: bits(f) }); } } if (!(i & 127)) yield; if (vocab !== V) return; }
+}
+const drain = g => { for (;;) { const r = g.next(); if (r.done) return r.value; } }, learn = () => drain(learnG());
+const pipe = new MessageChannel(), waits = []; pipe.port1.onmessage = () => waits.shift()(); const breath = () => new Promise(r => { waits.push(r); pipe.port2.postMessage(0); });
+// long work in slices of a few milliseconds, so keys and fingers always come first; dropped as soon as it is out of date
+async function slices(g, live, ms = 6) { let t = performance.now(); for (;;) { const r = g.next(); if (r.done) return r.value; if (performance.now() - t > ms) { await breath(); if (live && !live()) return null; t = performance.now(); } } }
+// number of typing slips between two words; gives up above the limit
+function slips(a, b, max) {
+  if (Math.abs(a.length - b.length) > max) return 9; let p2 = null, p = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) { const c = [i]; let m = i; for (let j = 1; j <= b.length; j++) { c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] !== b[j - 1])); if (p2 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) c[j] = Math.min(c[j], p2[j - 2] + 1); m = Math.min(m, c[j]); } if (m > max) return 9; p2 = p; p = c; }
+  return p[b.length];
+}
+// every word of the question votes for the names it resembles; rare words count most
+const folds = new Map(), fold = w => { let f = folds.get(w); if (f === undefined) { f = w.replace(/ck|k|q/g, 'c').replace(/ph/g, 'f').replace(/w/g, 'v').replace(/y|j|ee|ea/g, 'i').replace(/[aei]i/g, 'i').replace(/oo|ou|ov(?=[bcdfghlmnprstvz])/g, 'u').replace(/(.{3})e$/, '$1').replace(/(.)\1+/g, '$1'); folds.set(w, f); } return f; };
+function* guessG(q, only) {
+  if (/^(.)\1*$/.test(q.replace(/\s/g, ''))) return []; if (!vocab || vocab.src !== idx || vocab.n < idx.length) yield* learnG(); const I = idx, N = I.length;
+  const ws = wordsOf(q).filter((w, i, a) => a.indexOf(w) === i && w !== 'the' && w !== 'of' && !/^\d+$/.test(w)), sc = new Float32Array(N), got = new Float32Array(N), big = Math.log(N); let all = 0, n = 0;
+  for (const w of ws) {
+    const like = [], max = w.length < 4 ? 0 : w.length < 7 ? 1 : 2, fw = fold(w), mw = bits(w), qw = bits(fw), L = w.length; let best = 0, rare = 0;
+    for (const [v, e] of vocab) { if (!(++n & 1023)) yield; let k = v === w ? 1 : L > 2 && v.startsWith(w) ? .9 : L > 3 && v.length > L && v.includes(w) ? .6 : 0;
+      if (!k && max) { if (fw.length > 2 && e.f === fw) k = .92; else { const lack = pop(mw & ~e.m);
+        if (fw.length > 3 && L > 4 && Math.abs(v.length - L) < 3 && pop(qw & ~e.q) < 2 && pop(e.q & ~qw) < 2 && slips(fw, e.f, 1) < 2) k = .74;
+        else if (lack <= max) { let d = pop(e.m & ~mw) <= max ? slips(w, v, max) : 9; if (d > max && v.length > L + 1) d = slips(w, v.slice(0, L), max > 1 ? 1 : 0) + .5; if (d <= max) k = .86 - d * .16; } } }
+      if (!k) continue; like.push([k, e.a]); if (k > best || k === best && e.a.length > rare) { best = k; rare = e.a.length; } }
+    const r = like.length ? big - Math.log(rare) + 1 : 3; got.fill(0); for (const [k, a] of like) { const s = k * r; for (const i of a) if (got[i] < s) got[i] = s; } all += r; for (let i = 0; i < N; i++) sc[i] += got[i]; yield;
+  }
+  const H0 = here(), d = o => Math.min(.3, hyp(o.x - H0.x, o.y - H0.y) / 5e5), C = [], lim = all * .34; let low = -9;
+  for (let i = 0; i < N; i++) { if (!(i & 4095)) yield; if (sc[i] <= lim) continue; const o = I[i]; if (only && !(o.h >= 0)) continue; const v = sc[i] / all - o.c * .012 - [0, .02, .09][ORD[o.t]] - (o.t === 'mjesto' ? 0 : o.t === 'kvart' ? d(o) / 4 : d(o)) + (o.t === 'objekt' && o.v > 2 ? .03 : o.t === 'mjesto' && o.v > 0 ? .3 : o.t === 'kvart' ? .06 : 0); if (v <= low) continue; C.push([o, v]); if (C.length > 400) { C.sort((a, b) => b[1] - a[1]); C.length = 120; low = C[119][1]; } }
+  return C.sort((a, b) => b[1] - a[1]).slice(0, 120).map(a => a[0]).filter((o, i, L) => L.findIndex(p => p.n === o.n && hyp(p.x - o.x, p.y - o.y) < 1500) === i).slice(0, 8);
+}
+const guess = (q, only) => drain(guessG(q, only));
+// "12 Monaco St", "5/12 Monaco Street Broadbeach Waters QLD 4218", "Monaco Street 12", "Lot 3 ..."
+const NTH = { '1st': 'first', '2nd': 'second', '3rd': 'third', '4th': 'fourth', '5th': 'fifth', '6th': 'sixth', '7th': 'seventh', '8th': 'eighth', '9th': 'ninth', '10th': 'tenth', '11th': 'eleventh', '12th': 'twelfth', '13th': 'thirteenth' };
+function address(q) {
+  let s = ' ' + norm(q).replace(/[,.;]/g, ' ').replace(/\b(queensland|qld|australia)\b/g, ' ').replace(/\s+/g, ' ').trim() + ' ', unit = '';
+  s = s.replace(/ (?:unit|apartment|apt|flat|villa|u) ?(\d+[a-z]?)[ /]+(?=(?:lot ?)?\d)/, (m, u) => { unit = u; return ' '; }).replace(/ (\d+[a-z]?|[a-z]\d*) ?\/ ?(?=\d)/, (m, u) => { unit = unit || u; return ' '; });
+  const N = []; let rest = s.replace(/ (lot ?)?(\d+[a-z]?(?: ?- ?\d+[a-z]?)?)(?= )/g, (m, l, n) => { N.push((l ? 'lot ' : '') + n.replace(/ /g, '')); return ' '; }).trim(); const last = / 4\d{3} $/.test(s);
+  if (!N.length) return null; const post = last && (N.length > 1 || !/^ (lot ?)?\d/.test(s)); if (post && N.length > 1) N.pop(); rest = rest.split(' ').map(w => NTH[w] || w).join(' ');
+  return /[a-z]{2}/.test(rest) && rest.length > 2 ? { n: N[0].toUpperCase(), unit: unit.toUpperCase(), rest, sure: !(post && N.length === 1) } : null;
+}
+const streets = rest => drain(streetsG(rest));
+function* streetsG(rest) {
+  const W = rest.split(' ').filter(Boolean), H0 = here(), out = []; let n = 0;
+  for (const o of idx) { if (!(++n & 1023)) yield; if (o.t !== 'ulica' || !(o.h >= 0)) continue; if (!o.w) { const c = o.n.lastIndexOf(', '); o.w = [' ' + norm(o.n.slice(0, c)).replace(/[^a-z0-9]+/g, ' ') + ' ', ' ' + norm(o.n.slice(c + 2)).replace(/[^a-z0-9]+/g, ' ') + ' ']; }
+    let s = 0, main = 0; for (const w of W) { const v = ALIAS[w] === 'center' ? 'centre' : ALIAS[w] || w, a = o.w[0], b = o.w[1]; if (a.includes(' ' + v + ' ') || a.includes(' ' + w + ' ')) main++; else if (a.includes(' ' + w)) { main++; s += .7; } else if (b.includes(' ' + v + ' ') || b.includes(' ' + w + ' ')) s += .01; else if (b.includes(' ' + w)) s += .5; else { s = 99; break; } }
+    if (s > 50 || !main) continue; out.push([o, s + Math.max(0, o.w[0].trim().split(' ').length - main) * .6 + Math.min(4, hyp(o.x - H0.x, o.y - H0.y) / 4e4) - (o.w[0].startsWith(' ' + W[0]) ? .5 : 0)]); }
+  const L = out.sort((a, b) => a[1] - b[1]).slice(0, 7).map(a => a[0]); return L.length ? L : (yield* guessG(rest, true)).slice(0, 4);
+}
+const books = new Map(); let homesOf = { q: null, got: [], p: null };
+function book(i) { let p = books.get(i); books.delete(i); if (!p) { p = bring('a/' + i + '.json'); p.catch(() => books.delete(i)); } books.set(i, p); if (books.size > 10) books.delete(books.keys().next().value); return p; }
+// the house in one street: the same number, a range that holds it, the number with a letter, or else the nearest number
+function house(d, n) {
+  const num = parseInt(n.replace(/^LOT /, '')), lot = n.startsWith('LOT'); let k = -1, r = 9, pn = 0, x = 0, y = 0, bx = 0, by = 0, name = '';
+  for (let i = 0; i < d[0].length; i++) { const v = d[0][i], s = typeof v === 'number' ? String(pn += v) : v, m = /^(\d+)[A-Z]*(?:-(\d+))?/.exec(s); if (typeof v !== 'number' && m) pn = +m[1]; x += d[1][i]; y += d[2][i];
+    let c = s === n ? 0 : 9; if (c && !lot && m) { const a = +m[1], b = +(m[2] || a); c = num >= a && num <= b ? (m[2] ? ((num - a) % 2 ? 1.5 : 1) + Math.min(.4, (b - a) / 500) : /[A-Z]/.test(n) || /[A-Z]/.test(s) ? 2 : 1) : Math.min(Math.abs(num - a), Math.abs(num - b)) <= 20 ? 3 + Math.min(Math.abs(num - a), Math.abs(num - b)) / 10 + ((num - a) % 2 ? .05 : 0) : 9; }
+    if (c < r) { r = c; k = i; bx = x; by = y; name = s; } }
+  return k < 0 ? null : { r, name, x: bx, y: by };
+}
+function homes(q) {
+  if (homesOf.q === q) return homesOf; const a = whole && address(q), H = homesOf = { q, a, got: [], p: null, bad: false }; if (!a) return H;
+  H.p = (async () => {
+    await new Promise(r => setTimeout(r, 90)); if (homesOf !== H) return; const L = await slices(streetsG(a.rest), () => homesOf === H), my = era, F = []; if (!L) return;
+    await Promise.all(L.map(async (o, i) => { try { const d = (await book(o.hp))[o.h], h = d && house(d, a.n); if (h && (h.r <= 2 || a.sure)) F.push([h, o, i]); } catch (e) { H.bad = true; } })); if (my !== era || homesOf !== H) return;
+    const ok = F.filter(f => f[0].r <= 2), use = (ok.length ? ok : F.filter(f => f[2] < 2)).sort((p, q) => p[2] - q[2] || p[0].r - q[0].r); H.bad = H.bad && !use.length;
+    H.got = use.slice(0, 6).map(([h, o]) => { const c = o.n.lastIndexOf(', '), st = o.n.slice(0, c), no = h.name.replace('LOT', 'Lot'); return { n: (a.unit && h.r <= 2 ? a.unit + '/' : '') + no + ' ' + st, sub: h.r <= 2 ? o.n.slice(c + 2) : o.n.slice(c + 2) + ' · ' + T('najbliži broj'), x: (o.X + 2 * h.x) / 2 - OX, y: (o.Y + 2 * h.y) / 2 - OY, t: 'kuca', exact: true, st }; });
+  })().catch(e => console.error(e)).then(() => { H.p = null; if (homesOf === H && document.body.dataset.view === 'find' && $('fq').value === q) list(); });
+  return H;
+}
+const same = s => norm(s || '').replace(/[^a-z0-9]/g, '');
+const find = q => drain(findG(q));
+function* findG(q) {
+  near = false; q = norm(q.trim()); if (q.length < 2) { const h = here(), [gx, gy] = toXY(-28.02, 153.41); return hyp(h.x - gx, h.y - gy) < 6e4 ? poi.slice(0, 9) : [...poi].sort((a, b) => hyp(a.x - h.x, a.y - h.y) - hyp(b.x - h.x, b.y - h.y)).slice(0, 9); } const ws = q.split(/[\s,]+/).filter(Boolean), H0 = here(), d = o => hyp(o.x - H0.x, o.y - H0.y), H = [], I = idx, w0 = ws[0] || '', nw = ws.length; let low = 1e9;
+  for (let i = 0; i < I.length; i++) { if (!(i & 2047)) yield; const o = I[i]; let ink = true, ok = true; for (let n = 0; n < nw; n++) if (!o.k.includes(ws[n])) { ink = false; if (!o.a || !o.a.includes(ws[n])) { ok = false; break; } } if (!ok) continue;
+    const s = (o.k.startsWith(q) || o.e && o.e.includes(q) ? 0 : 10) + (o.a && !ink ? -14 : 0) + ORD[o.t] + (o.t === 'objekt' ? Math.min(6, d(o) / 5e4) - (o.v > 2 ? .5 : 0) : o.k.length / 200 + (o.t === 'ulica' ? Math.min(6, d(o) / 6e4) : o.v > 0 && o.t === 'mjesto' ? 0 : Math.min(.9, d(o) / 3e5))); if (s >= low) continue; H.push([o, s]); if (H.length > 200) { H.sort((a, b) => a[1] - b[1]); H.length = 8; low = H[7][1]; } }
+  const hit = H.sort((a, b) => a[1] - b[1]).slice(0, 8).map(a => a[0]);
+  if (hit.length > 2 || q.length < 3) return hit; const g = (yield* guessG(q)).filter(o => !hit.includes(o)); near = !hit.length && g.length > 0; return [...(hit.some(o => o.t !== 'objekt') ? [...hit, ...g] : [...g.filter(o => o.t !== 'objekt').slice(0, 1), ...hit, ...g.filter((o, i) => o.t === 'objekt' || g.findIndex(p => p.t !== 'objekt') !== i)])].slice(0, 8);
+}
+function fields() { for (const b of document.querySelectorAll('.ep')) { const p = b.dataset.w === 'A' ? A : B; b.querySelector('b').textContent = p ? T(p.n) : b.dataset.w === 'A' ? T('Odaberi polazak') : T('Odaberi odredište'); b.classList.toggle('empty', !p); } for (const b of document.querySelectorAll('.swap')) b.disabled = !A && !B; }
+const SV = 'fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"';
+const IC = {
+  palm: `<path d="M12.500 21c.8-4 .6-8-.7-11.500M11.800 9.500C9.500 6.500 6 6.500 3.500 9M11.800 9.500C10.800 6 8.500 4 5.500 4M11.800 9.500c.7-3.500 3-5.500 6-5.500M11.800 9.500c2.700-2.500 6.200-2 8.200 1M7 21h11" ${SV}/>`,
+  gps: `<circle cx="12" cy="12" r="4" fill="currentColor"/><circle cx="12" cy="12" r="8" ${SV}/><path d="M12 1.500V4m0 16v2.500M1.500 12H4m16 0h2.500" ${SV}/>`,
+  pin: `<path d="M12 21c5-5.500 7-8.500 7-11.500a7 7 0 0 0-14 0C5 12.500 7 15.500 12 21z" ${SV}/><circle cx="12" cy="9.500" r="2.300" fill="currentColor"/>`,
+  road: `<path d="M8 3 5 21M16 3l3 18M12 4v3m0 4v3m0 4v3" ${SV}/>`, map: `<path d="M12 3v5m0 8v5M3 12h5m8 0h5" ${SV}/><circle cx="12" cy="12" r="5" ${SV}/>`,
+  wave: `<path d="M3 9c3-3 6 3 9 0s6 3 9 0M3 16c3-3 6 3 9 0s6 3 9 0" ${SV}/>`, bag: `<path d="M5 8h14l1 12H4zM9 8a3 3 0 0 1 6 0" ${SV}/>`, plane: `<path d="M17.800 19.200 16 11l3.500-3.500C21 6 21.500 4 21 3c-1-.5-3 0-4.500 1.500L13 8 4.800 6.200c-.5-.1-.9.1-1.100.5l-.3.500c-.2.500-.1 1 .3 1.300L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.500 5.300c.3.400.8.500 1.300.3l.5-.2c.4-.3.6-.7.500-1.200z" fill="currentColor"/>`, star: `<path d="m12 3 2.700 5.700 6.300.8-4.600 4.300 1.200 6.200L12 17l-5.600 3 1.200-6.200L3 9.500l6.300-.8z" ${SV}/>`
+};
+function item(ic, t, sub, fn) {
+  const b = document.createElement('button'), i = document.createElement('i'), s = document.createElement('span'), h = document.createElement('b'), u = document.createElement('span');
+  b.type = 'button'; b.className = 'item'; i.innerHTML = `<svg viewBox="0 0 24 24">${IC[ic]}</svg>`; h.textContent = t; u.textContent = sub; s.append(h, u); b.append(i, s); b.onclick = fn; return b;
+}
+// both ends are the person's own choice; whichever is missing is asked for next
+function choose(w, o) { const p = { n: o.n, x: o.x, y: o.y, exact: o.exact, st: o.st }; if (w === 'A') A = p; else B = p; next(); }
+function next() { fields(); if (A && B) compute(); else ask4(A ? 'B' : 'A'); }
+let want = 'B', res = [], cur = -1;
+function ask4(w) { want = w; $('fh').textContent = w === 'A' ? T('Odakle krećeš?') : T('Kamo ideš?'); const o = w === 'A' ? B : A; $('fo').hidden = !o; if (o) $('fo').textContent = (w === 'A' ? T('Ideš do: ') : T('Krećeš od: ')) + T(o.n); $('fq').value = ''; route = null; alts = []; view('find'); list(); $('fq').focus({ preventScroll: true }); draw(); }
+// what was typed appears at once; the answers follow in slices and only the changed rows move
+let asked = 0, last1 = null, seeking = null;
+function list() {
+  const q = $('fq').value, my = ++asked, Hm = homes(q), k = Hm.a ? Hm.a.rest : q; $('fx').hidden = !q;
+  if (k.trim().length < 2) { last1 = null; seeking = null; return rows(q, Hm, find(k)); }
+  if (last1 && last1.k === k && last1.n === idx.length && last1.src === idx) { near = last1.near; seeking = null; return rows(q, Hm, last1.r); }
+  const n = idx.length, src = idx; const p = seeking = slices(findG(k), () => my === asked).then(r => { if (!r || my !== asked) return; seeking = null; last1 = { k, n, src, near, r }; rows(q, homesOf.q === q ? homesOf : Hm, r); }).catch(e => console.error(e)); return p;
+}
+function rows(q, Hm, found) {
+  const box = $('fl'), old = new Map(), els = []; for (const e of box.children) old.set(e._k, e);
+  const L = { append(...E) { els.push(...E); }, prepend(e) { els.unshift(e); } }; fill(L, q, Hm, found);
+  const kept = els.map(e => { const k = e.className + '|' + (e.classList.contains('item') ? e.firstChild.innerHTML.length : '') + '|' + e.textContent, o = old.get(k); e._k = k; if (o) { old.delete(k); o.onclick = e.onclick; o.classList.remove('new', 'on'); return o; } if (!calm) e.classList.add('new'); return e; });
+  if (kept.length !== box.children.length || kept.some((e, i) => box.children[i] !== e)) { for (const e of [...box.children]) if (!kept.includes(e)) e.remove(); kept.forEach((e, i) => { if (box.children[i] !== e) box.insertBefore(e, box.children[i] || null); }); }
+}
+function fill(L, q, Hm, found) {
+  res = [...Hm.got, ...found].slice(0, 8); if (Hm.got.length) near = false; cur = -1;
+  if (APP && !q.trim()) L.append(item('gps', T('Moja lokacija'), T('GPS odredi gdje si'), () => { const w = want, f = t => { $('fo').hidden = false; $('fo').textContent = t; }; f(T('Tražim GPS')); navigator.geolocation.getCurrentPosition(async p => { const [x, y] = toXY(p.coords.latitude, p.coords.longitude); await full; if (onMap(x, y)) await ensure(around({ x, y }, 1500)).catch(() => { }); if (!onMap(x, y) || !snap(x, y, true)) return f(T('Nisi u Queenslandu. Odaberi polazak na karti.')); $('fq').blur(); choose(w, { n: 'Moja lokacija', x, y, exact: true }); }, e => f(e.code === 1 ? T('Uključi lokaciju za ovu aplikaciju u postavkama mobitela.') : T('GPS signal je slab')), { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 }); }));
+  if (!q.trim()) { let last = null; try { last = JSON.parse(localStorage.getItem('left-from2')); if (last) [last.x, last.y] = toXY(last.la, last.lo); } catch { } if (want === 'A' && last && last.n) res = [{ ...last, sub: T('Zadnji polazak') }, ...res.filter(o => o.n !== last.n)]; const o = want === 'A' ? B : A; if (o) res = res.filter(p => p.n !== o.n);
+    L.append(item('map', T('Odaberi na karti'), T('Dodirni svoju ulicu'), () => { pick = want; ov.style.cursor = 'crosshair'; $('ph').textContent = want === 'A' ? T('Dodirni gdje krećeš') : T('Dodirni kamo ideš'); $('pmsg').textContent = T('Približi kartu ako ne vidiš svoju ulicu.'); $('fq').blur(); view('pick'); })); }
+  if (near) { const p = document.createElement('p'); p.className = 'near'; p.textContent = T('Misliš li na:'); L.append(p); }
+  res.forEach(o => { const c = o.n.lastIndexOf(', '), st = o.t === 'ulica'; L.append(item(st ? 'road' : 'pin', st ? o.n.slice(0, c) : T(o.n), st ? o.n.slice(c + 2) : o.t === 'kvart' ? T('Dio grada') : o.sub || T('Mjesto'), () => { $('fq').blur(); choose(want, o); })); });
+  if (!whole && q.trim()) { const p = document.createElement('div'); p.id = 'busy'; p.innerHTML = '<i></i>'; L.append(p); return; }
+  if (Hm.bad) { const p = document.createElement('p'); p.className = 'near'; p.textContent = T('Kućni brojevi se nisu učitali. Provjeri internet.'); L.prepend(p); }
+  if (!res.length && !Hm.p) { const p = document.createElement('p'); p.className = 'soft'; p.style.padding = '12px 4px'; p.textContent = T('Nisam našao. Provjeri ime ili odaberi mjesto na karti.'); L.append(p); }
+}
+$('fq').oninput = list; $('fx').onclick = () => { $('fq').value = ''; list(); $('fq').focus(); };
+$('fq').onkeydown = e => { const b = [...$('fl').children].slice(-res.length); if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!res.length) return; cur = (cur + (e.key === 'ArrowDown' ? 1 : -1) + res.length) % res.length; b.forEach((x, i) => { x.classList.toggle('on', i === cur); if (i === cur) x.scrollIntoView({ block: 'nearest' }); }); } else if (e.key === 'Enter') { const go = () => { const b = [...$('fl').children].slice(-res.length); if (res.length) b[Math.max(0, cur)].click(); }; if (cur < 0 && (seeking || homesOf.p)) Promise.all([seeking, homesOf.p]).then(() => seeking || homesOf.p ? Promise.all([seeking, homesOf.p]) : 0).then(go); else go(); } else if (e.key === 'Escape') $('fc').click(); };
+$('fc').onclick = () => { $('fq').blur(); if (A && B) compute(); else { view('home'); fields(); requestAnimationFrame(fitRoute); } };
+for (const b of document.querySelectorAll('.ep')) b.onclick = () => ask4(b.dataset.w);
+for (const b of document.querySelectorAll('.swap')) b.onclick = () => { [A, B] = [B, A]; fields(); if (A && B) compute(); };
+let spot = null; function place(o) { spot = o; $('pn').textContent = T(o.n); $('ps').textContent = o.sub || ''; route = null; alts = []; view('place'); draw(); }
+$('pf').onclick = () => choose('A', spot); $('pt').onclick = () => choose('B', spot); $('pc').onclick = () => { if (A && B) compute(); else view('home'); };
+if (window.visualViewport) { const f = () => document.documentElement.style.setProperty('--vvh', visualViewport.height + 'px'); visualViewport.addEventListener('resize', f); f(); }
+function endPick(v) { pick = null; ov.style.cursor = 'grab'; if (v) view(v); }
+$('pcancel').onclick = () => { const w = pick; endPick(); ask4(w); };
+$('back').onclick = () => { route = null; alts = []; B = null; fields(); view('home'); requestAnimationFrame(fitRoute); draw(); };
+const speakIn = l => { lang = l; try { localStorage.setItem('left-hr', l === 'hr' ? '1' : '0'); } catch { } offState(); words(); tips(); fields(); if (alts.length && route && !sim) { options(); for (const o of alts) for (const m of o.man) if (m.how && !o.long) hard(m, o); pickRoute(route); } for (const e of document.querySelectorAll('[data-n]')) e.textContent = T(e.dataset.n); if (shops) for (const o of shops.top) o.tw = 0; draw(); };
+const TERMS = {"v": 1, "en": [["Drive safely", "You are the driver. You must hold a licence that is valid in Queensland, be fit to drive, obey every road rule, sign, signal, police direction and roadwork, and decide yourself whether a manoeuvre is safe. If the app and the road disagree, follow the road."], ["Phone use", "Set your route while parked. Fix the phone in a holder. Do not touch it while driving. Some licence holders, such as learners and some provisional drivers, may not use a phone at all while driving, even hands-free."], ["What the app cannot do", "LEFTWISE does not control the car and cannot see which side of the road you are on. Its map, lanes, turn bans, speed limits, tunnels, places, travel times, GPS position and wrong-way warning come from open data and automatic calculation. They can be wrong, late, out of date or missing. A missing warning never means that a road is safe or that you may enter it."], ["Not an emergency service", "SOS only opens your phone’s calling screen. Calls depend on your phone and its network. In danger, call 000 directly."], ["Offline maps", "A downloaded map does not know about new roads, closures, floods, fires or roadworks. In remote areas carry water, fuel and another map."], ["Your risk", "You choose to use the app at your own risk. To the full extent the law allows, LEFTWISE and the people who make it are not liable for injury, death, damage, fines, delay or any other loss that comes from using the app, from not being able to use it, or from mistakes in it, and the app is supplied as it is, without promises about accuracy or availability."], ["Your legal rights", "Nothing in these terms removes or limits rights that the law does not allow to be removed, including your rights under the Australian Consumer Law. Where our liability can be limited but not removed, it is limited to supplying the app again or paying the cost of supplying it again."], ["Privacy", "Your location is used only on your phone. When online, map pieces are fetched from a web server, which, like any website, can see your internet address and which piece was asked for."], ["Agreement", "By ticking the boxes and tapping “I agree and continue” you accept these terms. The app remembers on this phone which version you accepted and when. If the terms change in an important way, it asks again. If you do not agree, do not use the app. The law of Queensland, Australia applies."]], "hr": [["Vozi sigurno", "Ti si vozač. Moraš imati dozvolu koja vrijedi u Queenslandu, biti sposoban za vožnju, poštovati sva pravila, znakove, semafore, policiju i radove na cesti, i sam odlučiti je li manevar siguran. Ako se aplikacija i cesta razlikuju, vrijedi cesta."], ["Mobitel u vožnji", "Rutu namjesti dok stojiš. Mobitel stavi u držač i ne diraj ga u vožnji. Neki vozači, npr. učenici i dio vozača s probnom dozvolom, ne smiju koristiti mobitel u vožnji ni bez ruku."], ["Što aplikacija ne može", "LEFTWISE ne upravlja autom i ne vidi na kojoj si strani ceste. Karta, trake, zabrane, ograničenja, tuneli, mjesta, vremena, GPS položaj i upozorenje za krivi smjer dolaze iz otvorenih podataka i automatskog računanja. Mogu biti krivi, kasniti, biti zastarjeli ili nedostajati. Ako nema upozorenja, to ne znači da je cesta sigurna ni da smiješ ući."], ["Nije hitna služba", "SOS samo otvara poziv na tvom mobitelu. Poziv ovisi o mobitelu i mreži. U opasnosti nazovi 000 izravno."], ["Karta bez interneta", "Skinuta karta ne zna za nove ceste, zatvaranja, poplave, požare i radove. U udaljenim krajevima nosi vodu, gorivo i drugu kartu."], ["Tvoj rizik", "Aplikaciju koristiš na vlastiti rizik. Koliko god zakon dopušta, LEFTWISE i ljudi koji ga rade ne odgovaraju za ozljede, smrt, štetu, kazne, kašnjenje ili drugi gubitak zbog korištenja aplikacije, nemogućnosti korištenja ili grešaka u njoj. Aplikacija se daje takva kakva jest, bez obećanja o točnosti ili dostupnosti."], ["Tvoja prava", "Ništa ovdje ne ukida ni ne ograničava prava koja se po zakonu ne smiju ukinuti, uključujući prava po australskom zakonu o zaštiti potrošača. Gdje se odgovornost može ograničiti, ali ne i ukinuti, ograničena je na ponovnu isporuku aplikacije ili trošak toga."], ["Privatnost", "Tvoja lokacija koristi se samo na mobitelu. Dok si na internetu, dijelovi karte dolaze s poslužitelja koji, kao svaka web stranica, vidi tvoju internetsku adresu i koji je dio tražen."], ["Pristanak", "Označavanjem kućica i dodirom na „Slažem se i nastavljam” prihvaćaš ove uvjete. Aplikacija na ovom mobitelu pamti koju si verziju prihvatio i kada. Ako se uvjeti bitno promijene, pita opet. Ako se ne slažeš, nemoj koristiti aplikaciju. Vrijedi zakon Queenslanda, Australija."]]};
+/* ---------- consent, SOS, hidden language, offline map ---------- */
+let back = null; const openO = id => { back = document.activeElement; $(id).hidden = false; $(id).querySelector('.pane').scrollTop = 0; }, shutO = id => { $(id).hidden = true; if (back && back.focus) back.focus({ preventScroll: true }); };
+const terms = () => { $('teB').textContent = ''; for (const [a, b] of TERMS[lang]) { const x = document.createElement('h2'), y = document.createElement('p'); x.textContent = a; y.textContent = b; $('teB').append(x, y); } openO('terms'); };
+$('termB').onclick = $('okR').onclick = terms; $('teX').onclick = () => shutO('terms');
+{ let had = null; try { had = JSON.parse(keep('left-terms')); } catch { } const B = [...document.querySelectorAll('.ck input')], on = () => { $('okB').disabled = !B.every(b => b.checked); }; for (const b of B) { b.checked = false; b.onchange = on; } on();
+  if (!had || had.v !== TERMS.v) openO('ok'); $('okB').onclick = () => { if (!B.every(b => b.checked)) return; keep('left-terms', JSON.stringify({ v: TERMS.v, at: new Date().toISOString(), lang })); shutO('ok'); wake(); }; }
+$('sosB').onclick = $('sosB2').onclick = $('sosD').onclick = () => { openO('sos'); whereAmI(); }; $('sosX').onclick = () => shutO('sos');
+addEventListener('keydown', e => { if (e.key === 'Escape') for (const i of ['dlg', 'terms', 'sos']) if (!$(i).hidden) { shutO(i); break; } });
+// only ever the real position of the phone, never the simulated car
+function whereAmI() {
+  const A = $('hereA'), Z = $('hereB'); A.textContent = T('Tražim GPS'); Z.textContent = ''; if (!navigator.geolocation) { A.textContent = T('Lokacija nije poznata'); return; }
+  navigator.geolocation.getCurrentPosition(async p => { const { latitude: a, longitude: o, accuracy: c } = p.coords; Z.textContent = a.toFixed(5) + ', ' + o.toFixed(5) + ' (± ' + Math.round(c) + ' m)'; A.textContent = T('Lokacija nije poznata'); try { const [x, y] = toXY(a, o); if (!onMap(x, y)) { A.textContent = 'GPS'; return; } const t = townAt(x, y); if (t) A.textContent = t.n; await ensure(around({ x, y }, 1200)); const q = snap(x, y, true), e = q && E[q.e], n = e && hyp(q.x - x, q.y - y) < 80 + c ? names[e.n] : ''; A.textContent = [n, t && t.n].filter(Boolean).join(', ') || 'GPS'; } catch { } }, () => { A.textContent = T('Uključi lokaciju da vidiš gdje si.'); }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 15000 });
+}
+{ let n = 0, t = 0; $('mark').onclick = () => { const now = Date.now(); n = now - t < 1300 ? n + 1 : 1; t = now; if (n < 4) return; n = 0; const hr = lang === 'hr'; $('dlT').textContent = hr ? 'Switch back to English?' : 'Hoćeš hrvatski?'; $('dlN').textContent = hr ? 'No' : 'Ne'; $('dlY').textContent = hr ? 'Yes' : 'Da'; openO('dlg'); $('dlY').onclick = () => { shutO('dlg'); speakIn(hr ? 'en' : 'hr'); }; }; $('dlN').onclick = () => shutO('dlg'); }
+const offList = () => [...Array(pack.t).keys()].map(i => 't/' + i + '.json').concat([...Array(pack.b).keys()].map(i => 'b/' + i + '.json')).concat([...Array(pack.a).keys()].map(i => 'a/' + i + '.json')).map(u => new URL(u, location.href).href);
+let getting = null; async function offState(msg) {
+  const S = $('offS'), B = $('offB'); await packAt; if (getting) return; $('offP').hidden = true; if (window.Capacitor) { S.textContent = T('Već je na mobitelu'); B.hidden = true; return; }
+  let have = -1; try { if (pack && window.caches) { const c = await caches.open(pack.id), K = new Set((await c.keys()).map(r => r.url)); have = offList().filter(u => K.has(u)).length; } } catch { have = -1; }
+  if (have < 0) { S.textContent = T('Radi u aplikaciji na mobitelu'); B.hidden = true; return; } const all = have === pack.t + pack.b + pack.a; S.textContent = msg || (all ? T('Skinuta. Radi bez interneta') : T('Cijeli Queensland, oko ') + pack.mb + ' MB'); B.hidden = false; B.className = all ? 'pill q' : 'pill'; B.textContent = all ? T('Obriši kartu') : T('Skini');
+  B.onclick = all ? async () => { await caches.delete(pack.id); offState(); } : fetchAll;
+}
+async function fetchAll() {
+  const J = getting = { stop: false }, L = offList(), S = $('offS'), B = $('offB'); let done = 0, bad = null; const show = () => { const p = Math.floor(done / L.length * 100); S.textContent = T('Skidam ') + p + ' %'; $('offP').hidden = false; $('offP').firstChild.style.width = p + '%'; }; B.className = 'pill q'; B.textContent = T('Prekini'); B.onclick = () => { J.stop = true; }; show();
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { }); const c = await caches.open(pack.id); let i = 0;
+    await Promise.all([0, 1, 2, 3].map(async () => { while (i < L.length && !J.stop && !bad) { const u = L[i++]; if (!await c.match(u)) for (let k = 0; ; k++) try { const r = await fetch(u, { cache: 'no-store' }); if (!r.ok) throw Error(r.status); await c.put(u, r); break; } catch (e) { if (e && e.name === 'QuotaExceededError') { bad = T('Nema dovoljno mjesta na mobitelu.'); break; } if (k > 2 || J.stop) { bad = T('Nije uspjelo. Provjeri internet i pokušaj opet.'); break; } await new Promise(r => setTimeout(r, 800 * (k + 1))); } if (!bad) { done++; show(); } } }));
+  } catch { bad = T('Nije uspjelo. Provjeri internet i pokušaj opet.'); } getting = null; offState(J.stop ? '' : bad || '');
+}
+offState();
+$('lgB').onclick = () => { view('theme'); offState(); };
+$('thback').onclick = () => view('home');
+$('tipsB').onclick = () => view('tips'); $('tback').onclick = () => view('home'); $('abB').onclick = () => view('about'); $('abc').onclick = () => view('theme');
+$('go').onclick = () => start(); $('again').onclick = () => { if (route.whole) route = route.whole; sim = null; view('route'); start(); }; if (APP) { $('goL').hidden = false; $('go').hidden = true; } $('ex').onclick = $('fin').onclick = stop;
+$('goL').onclick = () => A && A.n === 'Moja lokacija' ? goLive() : start(); $('agree').onclick = () => { try { localStorage.setItem('left-safe', '1'); } catch { } view('route'); goLive(); }; $('sfc').onclick = () => view('route');
+$('snd').onclick = () => { $('voice').click(); }; $('voice').onchange = () => { $('snd').style.opacity = $('voice').checked ? 1 : .4; if (!$('voice').checked) hush(); };
+$('vl').hidden = $('snd').hidden = false;
+$('o0').onclick = () => answer(0); $('o1').onclick = () => answer(1);
+$('steps').onclick = e => { const b = e.target.closest('button'); if (!b || !route) return; const q = onRoute(route.man[+b.dataset.i].s); room(); glide({ x: q.x, y: q.y, z: 4, r: 0 }); };
+// three rules, one picture each; blue is always your side
+const carS = (x, y, r = 0, c = '#fff') => `<g transform="translate(${x} ${y}) rotate(${r})"><rect x="-8" y="-14" width="16" height="28" rx="5" fill="${c}"/><rect x="-6" y="-8" width="12" height="6" rx="2" fill="#2b3442"/>${c === '#fff' ? '<circle cx="3.500" cy="3" r="2.800" fill="#5b8f2c"/>' : ''}</g>`;
+const TIPS = [
+  ['Sredina ceste je uz tebe', 'Volan je desno. Ako je uz tebe rub ceste, na krivoj si strani.', `<path d="M22 0h30v104H22z" fill="var(--road)"/><path d="M37 104V22m-8 9 8-9 8 9" stroke="var(--blue)" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M52 0h30v104H52z" fill="var(--opp)" opacity=".45"/><path d="M52 2v104" stroke="#fff" stroke-width="3" stroke-dasharray="11 8"/>${carS(37, 74)}${carS(67, 34, 180, '#ff8a7f')}`],
+  ['Lijevo usko, desno široko', 'Kad skrećeš desno, prođi sredinu raskrižja i uđi u lijevu stranu.', `<path d="M28 0h48v104H28zM0 28h104v48H0z" fill="var(--road)"/><path d="M40 104V52Q40 40 52 40H88" stroke="var(--blue)" stroke-width="9" fill="none"/><path d="m84 29 13 11-13 11z" fill="var(--blue)"/><path d="M34 104V76Q34 70 24 70H16" stroke="var(--blue)" stroke-width="5" fill="none" opacity=".45"/><path d="m18 63-9 7 9 7z" fill="var(--blue)" opacity=".6"/>`],
+  ['Kružni tok: uđi ulijevo', 'Vozi se u smjeru kazaljke na satu. Propusti aute koji su unutra.', `<path d="M40 60h24v44H40zM40 0h24v40H40z" fill="var(--road)"/><circle cx="52" cy="50" r="36" fill="var(--road)"/><circle cx="52" cy="50" r="13" fill="var(--roof)"/><path d="M46 104V84C30 74 24 58 28 46 32 32 44 26 52 26c12 0 22 9 24 20" stroke="var(--blue)" stroke-width="8" fill="none"/><path d="m66 45 21 0-10 14z" fill="var(--blue)"/>`]
+];
+const tips = () => { $('tips').innerHTML = TIPS.map(([t, s, p]) => `<div class="tip"><svg viewBox="0 0 104 104"><path d="M0 0h104v104H0z" fill="var(--land)"/>${p}</svg><div><b>${T(t)}</b><p class="soft">${T(s)}</p></div></div>`).join(''); }; tips();
+function mini(on) { const b = document.body; on = on && innerWidth <= 600 && b.dataset.view === 'home'; if (b.classList.contains('mini') === on) return; b.classList.toggle('mini', on); $('grab').setAttribute('aria-expanded', !on); room(); draw(); }
+function zoomAt(px, py, f) { fly++; const [a, b] = wor(px, py); cam.z = Math.max(.00025, Math.min(14, cam.z * f)); const [c, d] = wor(px, py); cam.x += a - c; cam.y += b - d; draw(); }
+$('grab').onclick = () => mini(!document.body.classList.contains('mini')); document.querySelector('[data-v=home] h1').onclick = () => mini(false);
+function zoomSoft(px, py, f, ms = 320) { if (calm) return zoomAt(px, py, f); let t0 = performance.now(), done = 0; zoomAt(px, py, 1); const id = fly; const step = now => { if (fly !== id || sim) return; const t = Math.max(0, Math.min(1, (now - t0) / ms)), k = 1 - (1 - t) ** 3; zoomAt(px, py, f ** (k - done)); fly = id; done = k; if (t < 1) requestAnimationFrame(step); }; requestAnimationFrame(step); }
+// the finger's speed of the last tenth of a second carries the map on
+let track = [], tap0 = null; function fling() { const n = performance.now(), T = track.filter(t => n - t[2] < 160); track = []; if (calm || T.length < 2) return; const a = T[0], b = T[T.length - 1], dt = b[2] - a[2]; if (dt < 12 || n - b[2] > 90) return; let vx = (b[0] - a[0]) / dt, vy = (b[1] - a[1]) / dt; const v = hyp(vx, vy); if (v < .12) return; if (v > 3.5) { vx *= 3.5 / v; vy *= 3.5 / v; }
+  const id = ++fly, free = sim && sim.free; let l = n; const step = now => { if (fly !== id || (free ? !sim || sim.free !== free : sim)) return; const d = Math.min(40, now - l); l = now; const X = vx * d, Y = vy * d, k = Math.exp(-d / 300); vx *= k; vy *= k; if (free) grab([fx(), fy()], [fx() + X, fy() + Y]); else { const c = Math.cos(cam.r), s = Math.sin(cam.r); cam.x -= (X * c - Y * s) / cam.z; cam.y += (X * s + Y * c) / cam.z; draw(); } if (hyp(vx, vy) > .015) requestAnimationFrame(step); }; requestAnimationFrame(step); }
+$('zi').onclick = () => zoomSoft(cx0(), cy0(), 1.8); $('zo').onclick = () => zoomSoft(cx0(), cy0(), 1 / 1.8);
+ov.addEventListener('wheel', e => { e.preventDefault(); const f = Math.exp(-e.deltaY * .0016), q = [e.offsetX, e.offsetY]; sim ? grab(q, q, f) : zoomAt(...q, f); }, { passive: false });
+const ptr = new Map(); let moved = 0;
+ov.onpointerdown = e => { ov.setPointerCapture(e.pointerId); fly++; track = ptr.size ? [] : [[e.offsetX, e.offsetY, performance.now()]]; if (!ptr.size) moved = 0; ptr.set(e.pointerId, [e.offsetX, e.offsetY]); };
+ov.onpointermove = e => {
+  const o = ptr.get(e.pointerId); if (!o) return; const n = [e.offsetX, e.offsetY]; if (ptr.size === 1) { track.push([...n, performance.now()]); if (track.length > 24) track.shift(); } else track = [];
+  if (sim) {
+    if (ptr.size === 1) { moved += hyp(n[0] - o[0], n[1] - o[1]); if (moved > 8) grab(o, n); }
+    else { moved = 99; const q = [...ptr].find(p => p[0] !== e.pointerId)[1], a = hyp(o[0] - q[0], o[1] - q[1]), b = hyp(n[0] - q[0], n[1] - q[1]); if (a > 20) grab([(o[0] + q[0]) / 2, (o[1] + q[1]) / 2], [(n[0] + q[0]) / 2, (n[1] + q[1]) / 2], b / a, wrap(Math.atan2(n[1] - q[1], n[0] - q[0]) - Math.atan2(o[1] - q[1], o[0] - q[0]))); }
+    return void ptr.set(e.pointerId, n);
+  }
+  if (moved > 14) mini(true); fly++; if (ptr.size === 1) { const X = n[0] - o[0], Y = n[1] - o[1], c = Math.cos(cam.r), s = Math.sin(cam.r); moved += hyp(X, Y); cam.x -= (X * c - Y * s) / cam.z; cam.y += (X * s + Y * c) / cam.z; draw(); }
+  else { moved = 99; const q = [...ptr].find(p => p[0] !== e.pointerId)[1], a = hyp(o[0] - q[0], o[1] - q[1]), b = hyp(n[0] - q[0], n[1] - q[1]); if (a > 5) zoomAt((n[0] + q[0]) / 2, (n[1] + q[1]) / 2, b / a); }
+  ptr.set(e.pointerId, n);
+};
+$('rec').onclick = recentre; ov.onpointercancel = e => ptr.delete(e.pointerId);
+ov.onpointerup = e => {
+  ptr.delete(e.pointerId); if (moved > 8) { if (!ptr.size) fling(); return; } if (!sim && !pick) { const n = performance.now(), t = tap0; tap0 = [e.offsetX, e.offsetY, n]; if (t && n - t[2] < 320 && hyp(t[0] - e.offsetX, t[1] - e.offsetY) < 34) { tap0 = null; return zoomSoft(e.offsetX, e.offsetY, 2.2); } } const [x, y] = wor(e.offsetX, e.offsetY);
+  if (sim) { if (sim.ask && sim.ask.pts) askAt().forEach(([a, b], i) => { if (hyp(a - e.offsetX, b - e.offsetY) < 32) answer(i); }); return; }
+  if (!pick && alts.length > 1) { const d = o => { let b = 1e9; for (let i = 1; i < o.pts.length; i++) { const p = o.pts[i - 1], q = o.pts[i], X = q.x - p.x, Y = q.y - p.y, l = X * X + Y * Y || 1, t = Math.max(0, Math.min(1, ((x - p.x) * X + (y - p.y) * Y) / l)); b = Math.min(b, hyp(x - p.x - t * X, y - p.y - t * Y)); } return b * cam.z; }, m = d(route), c = alts.filter(o => o !== route).map(o => [d(o), o]).sort((a, b) => a[0] - b[0])[0]; if (c[0] < 16 && c[0] < m) return pickRoute(c[1]); }
+  if (!pick) { const o = shown.find(o => hyp(o[0] - e.offsetX, o[1] - e.offsetY) < 20); if (o && document.body.dataset.view !== 'tips' && document.body.dataset.view !== 'about' && document.body.dataset.view !== 'theme') return place(o[2]); }
+  if (pick && cam.z < .06) { $('pmsg').textContent = T('Sad dodirni točnu ulicu.'); room(); return glide({ x, y, z: .2, r: 0 }); }
+  if (pick && !whole) return;
+  if (pick) { const q = snap(x, y, true); if (!q) { $('pmsg').textContent = T('Tu nema ceste. Dodirni bliže ulici.'); return; } const w = pick; endPick(); choose(w, { n: names[E[q.e].n] || T('Točka na karti'), x: q.x, y: q.y, exact: true }); }
+};
+ov.onkeydown = e => { const k = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key]; if (sim) return; if (k) { e.preventDefault(); cam.x += k[0] * 80 / cam.z; cam.y += k[1] * 80 / cam.z; draw(); } else if (e.key === '+' || e.key === '=') $('zi').click(); else if (e.key === '-') $('zo').click(); };
+const ro = new ResizeObserver(() => { vw = cv.clientWidth; vh = cv.clientHeight; if (META && !sim) { route || document.body.dataset.view === 'home' ? fitRoute() : room(); } draw(); }); ro.observe(cv);
+(async () => {
+  try {
+    build(...await Promise.all(['meta.json', 'state.json'].map(load)));
+  } catch (e) { $('load').textContent = T('Karta se nije učitala. Osvježi stranicu.'); console.error(e); return; }
+  const P = n => { const o = idx.find(o => o.n === n); return { n: o.n, x: o.x, y: o.y }; };
+  for (const [ic, n, t, sub] of [['wave', 'Surfers Paradise (centar)', 'Surfers Paradise', 'Centar i plaža'], ['palm', 'Plaža Burleigh Heads', 'Burleigh Heads', 'Plaža'], ['bag', 'Pacific Fair (Broadbeach)', 'Pacific Fair', 'Trgovački centar'], ['plane', 'Zračna luka Gold Coast (OOL)', 'Zračna luka', 'Coolangatta']]) { const b = document.createElement('button'); b.className = 'tile'; b.innerHTML = `<i class="${ic}"><svg viewBox="0 0 24 24" aria-hidden="true">${IC[ic]}</svg></i><b data-n="${t}">${T(t)}</b>`; b.onclick = () => choose('B', P(n)); $('quick').append(b); }
+  if (!APP && !A) { let l = null; try { l = JSON.parse(localStorage.getItem('left-from2')); } catch { } if (l && l.n) { const [x, y] = toXY(l.la, l.lo); A = { n: l.n, x, y, exact: l.exact, st: l.st }; } else { const o = P('Surfers Paradise (centar)'); A = { n: o.n, x: o.x, y: o.y }; } }
+  fields();
+  document.body.classList.add('ready'); setTimeout(() => { $('load').hidden = true; }, 500); fitRoute();
+  for (let k = 0; ; k++) try { const Q = ['main.json', 'search.json', 'top.json'].map(load); Q.forEach(q => q.catch(() => { })); const n = await Q[0]; await rest0(); mainE = await addSlow(n); await rest0(); const [q, o] = await Promise.all(Q.slice(1)); await rest0(); build2(q, o); break; } catch (e) { console.error(e); if (k > 4) return; await new Promise(r => setTimeout(r, 1500 * (k + 1))); }
+  setTimeout(() => slices(learnG(), () => true, 4).then(() => slices((function* () { let n = 0; for (const o of idx) if (o.t === 'ulica' && !o.w) { if (!(++n & 255)) yield; const c = o.n.lastIndexOf(', '); o.w = [' ' + norm(o.n.slice(0, c)).replace(/[^a-z0-9]+/g, ' ') + ' ', ' ' + norm(o.n.slice(c + 2)).replace(/[^a-z0-9]+/g, ' ') + ' ']; } })(), () => true, 4)), 900);
+  whole = window.WHOLE = true; soften(over.home, 0); opened(); if (document.body.dataset.view === 'find') list(); draw(); setTimeout(places, 1200);
+  { const v = homeView(); await ensure(tilesIn(v[0].x, v[0].y, v[1].x, v[1].y)).catch(console.error); }
+})();
+}
