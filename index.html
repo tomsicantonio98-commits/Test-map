@@ -15,7 +15,7 @@ html,body{height:100%}
 body{margin:0;background:var(--land);color:var(--ink);font:17px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,"Segoe UI",Roboto,sans-serif;overflow:hidden;-webkit-font-smoothing:antialiased}
 main{position:absolute;inset:0;overflow:hidden}
 canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;outline-offset:-4px}
-#over{touch-action:none}#map{pointer-events:none}
+#eye{pointer-events:none;opacity:0;transition:opacity .45s}body.eye #eye{opacity:1}body.eye #fog{opacity:0!important}#vw{display:none}body[data-view=drive] #vw{display:grid}#over{touch-action:none}#map{pointer-events:none}
 canvas.d{inset:auto;left:calc(var(--fx,50%) - 112%);width:224%;top:calc(var(--fy,62%) - 1200px);height:1560px;transform-origin:50% 1200px;will-change:transform}
 #dest{position:absolute;left:0;top:0;pointer-events:none;width:0;height:0}#dest svg{position:absolute;left:-20px;top:-50px;filter:drop-shadow(0 5px 8px #0008)}
 #dest i{position:absolute;left:-34px;top:-34px;width:68px;height:68px;border-radius:50%;background:color-mix(in srgb,var(--blue) 24%,transparent);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--blue) 60%,transparent);opacity:0;animation:ping 3.2s cubic-bezier(.2,.6,.35,1) infinite}#dest i+i{animation-delay:1.6s}
@@ -242,11 +242,12 @@ label.sw input:checked::after{background:#0a0c10}
 .item.new{animation:rowin .24s cubic-bezier(.22,1,.36,1)}@keyframes rowin{from{opacity:0;transform:translateY(5px)}}
 .item,button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 @media(max-width:600px){body[data-view=find] #sheet{height:calc(var(--vvh,100vh) - 16px - var(--st));transition:height .28s cubic-bezier(.22,1,.36,1)}}
+#vw{position:absolute;z-index:3;right:calc(10px + var(--sr));width:46px;height:46px;border-radius:50%;padding:0;place-items:center}#vw svg{width:24px;height:24px}#vw[aria-pressed=false]{opacity:.8}
 </style>
 </head>
 <body data-view="home">
 <main>
-<canvas id="map"></canvas>
+<canvas id="map"></canvas><canvas id="eye" aria-hidden="true"></canvas>
 <div id="fog"></div>
 <canvas id="over" tabindex="0" aria-label="Karta Queenslanda"></canvas>
 <div id="dest" hidden><i></i><i></i><svg viewBox="0 0 44 56" width="40" height="51"><defs><linearGradient id="pg" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#5aa9ff"/><stop offset="1" stop-color="#1c63e6"/></linearGradient></defs><path d="M22 54C16 45 4 36 4 21a18 18 0 0 1 36 0c0 15-12 24-18 33z" fill="url(#pg)" stroke="#fff" stroke-width="2.6"/><circle cx="22" cy="21" r="7" fill="#fff"/></svg></div>
@@ -304,6 +305,7 @@ label.sw input:checked::after{background:#0a0c10}
 
 <div data-v="theme">
 <div class="top"><h1 style="margin:0">Postavke</h1><button class="x" id="thback" aria-label="Zatvori"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 5l14 14M19 5 5 19"/></svg></button></div>
+<label class="sw">Pogled iz auta<input type="checkbox" id="dash"></label>
 <label class="sl" for="glass">Prozirnost ploča</label>
 <input type="range" id="glass" min="0" max="100" step="1" value="60"><div class="ends" aria-hidden="true"><span>Puno</span><span>Prozirno</span></div>
 <div class="row" id="offR"><span><b>Karta bez interneta</b><small id="offS"></small></span><button id="offB" class="pill" hidden></button></div><div id="offP" hidden><i></i></div>
@@ -343,6 +345,7 @@ label.sw input:checked::after{background:#0a0c10}
 <div id="done" hidden><svg viewBox="0 0 110 110" width="120" height="120" style="margin-top:8px"><circle cx="55" cy="55" r="45" fill="none" stroke="var(--line)" stroke-width="10"/><circle id="ringp" cx="55" cy="55" r="45" fill="none" stroke="var(--blue)" stroke-width="10" stroke-linecap="round" stroke-dasharray="283" stroke-dashoffset="283" transform="rotate(-90 55 55)"/><text id="ringt" x="55" y="64" text-anchor="middle"></text></svg><h2>Stigao si!</h2><p class="soft" id="score"></p><div class="two"><button class="big quiet w" id="again">Ponovi</button><button class="big w" id="fin">Gotovo</button></div></div>
 </div>
 <div id="town" aria-hidden="true" hidden><span id="tnw"></span><b id="tnn"></b><svg viewBox="0 0 240 34" fill="none"><path id="tnl" pathLength="100"/></svg></div>
+<button id="vw" class="card drv" aria-label="Promijeni pogled" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 15.500V13l2.200-5.200A3 3 0 0 1 8 6h8a3 3 0 0 1 2.800 1.800L21 13v5h-3v-2H6v2H3zM3.500 12.500h17"/></svg></button>
 <button id="rec" class="card drv" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 20l7-4 7 4z" fill="currentColor"/></svg><span>Vrati na mene</span></button>
 <div id="gps" class="card" role="status" hidden></div>
 
