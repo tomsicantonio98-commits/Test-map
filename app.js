@@ -1769,7 +1769,7 @@ function fill(L, q, Hm, found) {
     L.append(item('map', T('Odaberi na karti'), T('Dodirni svoju ulicu'), () => { pick = want; ov.style.cursor = 'crosshair'; $('ph').textContent = want === 'A' ? T('Dodirni gdje krećeš') : T('Dodirni kamo ideš'); $('pmsg').textContent = T('Približi kartu ako ne vidiš svoju ulicu.'); $('fq').blur(); view('pick'); })); }
   if (near) { const p = document.createElement('p'); p.className = 'near'; p.textContent = T('Misliš li na:'); L.append(p); }
   res.forEach(o => { const c = o.n.lastIndexOf(', '), st = o.t === 'ulica'; L.append(item(st ? 'road' : 'pin', st ? o.n.slice(0, c) : T(o.n), (st ? o.n.slice(c + 2) : o.t === 'kvart' ? T('Dio grada') : o.sub || T('Mjesto')) + (o.S && (o.S !== home0 || o.z) && o.sub !== o.S.s ? ', ' + (o.z || o.S.s) : ''), () => { $('fq').blur(); choose(want, o); })); });
-  if ((!whole || soon1 && !res.length || more1 && (hold || !Hm.got.length)) && q.trim()) { const p = document.createElement('div'); p.id = 'busy'; p.innerHTML = '<i></i>'; L.append(p); if (!whole || !res.length) return; }
+  if ((!whole || soon1 && !res.length || more1 && (hold || !Hm.got.length)) && q.trim()) { const p = document.createElement('div'); p.id = 'busyL'; p.innerHTML = '<i></i>'; L.append(p); if (!whole || !res.length) return; }
   if (Hm.bad) { const p = document.createElement('p'); p.className = 'near'; p.textContent = T('Kućni brojevi se nisu učitali. Provjeri internet.'); L.prepend(p); }
   if (!res.length && !Hm.p) { const p = document.createElement('p'); p.className = 'soft'; p.style.padding = '12px 4px'; p.textContent = T('Nisam našao. Provjeri ime ili odaberi mjesto na karti.'); L.append(p); }
 }
