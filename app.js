@@ -105,7 +105,7 @@ function addRoads(d) {
     e.cu = cum(e.p); e.L = e.cu[e.cu.length - 1]; let b = [1e9, 1e9, -1e9, -1e9]; for (const [x, y] of e.p) { if (x < b[0]) b[0] = x; if (y < b[1]) b[1] = y; if (x > b[2]) b[2] = x; if (y > b[3]) b[3] = y; } e.bb = b;
     if (e.lv) rise(e);
     E[e.i] = e; if (e.ok) { if (e.f) add(outE, e.a, e.i * 2); if (e.k) add(outE, e.b, e.i * 2 + 1); } if (e.one && e.c < 7) add(inc, e.b, e);
-    if (!e.tun) { add(arms, e.a, [e, 0]); add(arms, e.b, [e, 1]); } corner.delete(e.a); corner.delete(e.b); gridIn(e, e.i);
+    if (!e.tun) { add(arms, e.a, [e, 0]); add(arms, e.b, [e, 1]); } corner.delete(e.a); corner.delete(e.b); for (const m of [e.a, e.b]) if (e.L < 35) for (const [f] of arms.get(m) || []) if (f.L < 35) { corner.delete(f.a); corner.delete(f.b); } gridIn(e, e.i);
   }
   netN++; for (const b of d.b) ban.add(b[0] + ',' + b[1] + ',' + b[2]); for (const b of d.b3) ban3.add(String(b)); for (const n of d.s) sig.add(n); return got;
 }
@@ -257,12 +257,19 @@ async function stretch(T0, s0) {
 }
 
 // close gaps in the oncoming carriageway, and note where it ends so the red can fade out there
+// runs away from my way instead of next to it
+function goesAway(f, R) {
+  const near = (x, y) => { let b = [1e9]; for (let i = 1; i < R.pts.length; i++) { const p = R.pts[i - 1], q = R.pts[i]; if (Math.min(Math.abs(p.x - x), Math.abs(q.x - x)) > 400 && Math.abs(p.x - q.x) < 400) continue; const X = q.x - p.x, Y = q.y - p.y, l = hyp(X, Y) || 1, u = ((x - p.x) * X + (y - p.y) * Y) / l, t = Math.max(0, Math.min(l, u)), d = hyp(x - p.x - t * X / l, y - p.y - t * Y / l); if (d < b[0]) b = [d, X / l, Y / l, (x - p.x - t * X / l) * X / l + (y - p.y - t * Y / l) * Y / l]; } return b; };
+  let ok = 0; for (let i = 0; i < 8; i++) { const m = at(f, 0, f.L * (i + .5) / 8), b = near(m.x, m.y); if (b[0] < 50 && Math.abs(b[3]) < 5 && b[1] * m.dx + b[2] * m.dy < -.5) ok++; }
+  if (ok >= 4) return false; const a = at(f, 0, 0), z = at(f, 0, f.L); return near(a.x, a.y)[0] < near(z.x, z.y)[0];
+}
 function finishOpp(R) {
   // only where it really runs next to me, against me and on my right: past a junction the same street may be fine to enter
   const beside = f => { const m = at(f, 0, f.L / 2); for (let i = 1; i < R.pts.length; i++) { const p = R.pts[i - 1], q = R.pts[i]; if (Math.abs(p.x - m.x) > 400 || Math.abs(p.y - m.y) > 400) continue; const X = q.x - p.x, Y = q.y - p.y, l = hyp(X, Y) || 1, a = ((m.x - p.x) * X + (m.y - p.y) * Y) / l, rt = ((m.x - p.x) * Y - (m.y - p.y) * X) / l; if (a > -4 && a < l + 4 && rt > 3 && rt < 50 && (X * m.dx + Y * m.dy) / l < -.7) return true; } return false; };
   const inn = new Map(); for (let k = 0; k < 3; k++) for (const e of [...R.opp]) for (const x of outE.get(e.b) || []) { const f = E[x >> 1]; if (f.one && !f.ring && !f.link && f.n === e.n && !R.ids.has(f.i) && !(x & 1) && !R.opp.has(f) && beside(f)) R.opp.add(f); }
   // a road that runs my way is never red
   for (const f of [...R.opp]) { const m = at(f, 0, f.L / 2); let bd = 50, v = 0; for (let i = 1; i < R.pts.length; i++) { const p = R.pts[i - 1], q = R.pts[i], X = q.x - p.x, Y = q.y - p.y, l = hyp(X, Y) || 1, t = Math.max(0, Math.min(1, ((m.x - p.x) * X + (m.y - p.y) * Y) / (l * l))), h = hyp(m.x - p.x - t * X, m.y - p.y - t * Y); if (h < bd) { bd = h; v = (X * m.dx + Y * m.dy) / l; } } if (v > .5) R.opp.delete(f); }
+  for (const f of [...R.opp]) if (goesAway(f, R)) R.opp.delete(f);
   const st = new Set(), en = new Set(); for (const e of R.opp) { st.add(e.a); en.add(e.b); } R.of = new Map(); for (const e of R.opp) R.of.set(e, [!en.has(e.a), !st.has(e.b)]);
 }
 // how tricky is this junction, and how do I get through it in three small steps
@@ -313,7 +320,7 @@ function lanes(R) {
 // one-way streets that come towards you at each junction of the route
 function noEntry(R) {
   const out = [], done = new Set();
-  R.segs.slice(0, -1).forEach(z => { const u = at(z.e, z.d & 1, z.e.L), u2 = onRoute(Math.max(0, z.s1 - 7), R), withMe = e => { if (e.ring) return false; const a = at(e, 1, 0), b = at(e, 1, Math.min(12, e.L)), l = hyp(a.x - b.x, a.y - b.y) || 1; return [u, u2].some(v => ((a.x - b.x) * v.dx + (a.y - b.y) * v.dy) / l > .5); }; for (const e of inc.get(endN(z.d)) || []) if (!R.ids.has(e.i) && !done.has(e.i) && e.L > 6 && !withMe(e)) { done.add(e.i); const l = Math.min(e.L, 60), p = []; for (let t = 0; t <= l; t += 3) { const q = at(e, 1, t); p.push([q.x, q.y]); } const m = at(e, 1, Math.min(e.L * .6, 15)); out.push({ s: z.s1, x: m.x, y: m.y, p, c: e.c, w: z.e.w, ew: e.w }); } });
+  R.segs.slice(0, -1).forEach(z => { const u = at(z.e, z.d & 1, z.e.L), u2 = onRoute(Math.max(0, z.s1 - 7), R), withMe = e => { if (e.ring) return false; const a = at(e, 1, 0), b = at(e, 1, Math.min(12, e.L)), l = hyp(a.x - b.x, a.y - b.y) || 1; return [u, u2].some(v => ((a.x - b.x) * v.dx + (a.y - b.y) * v.dy) / l > .5); }; for (const e of inc.get(endN(z.d)) || []) if (!R.ids.has(e.i) && !done.has(e.i) && e.L > 6 && !withMe(e)) { done.add(e.i); const l = Math.min(e.L, 60), p = []; for (let t = 0; t <= l; t += 3) { const q = at(e, 1, t); p.push([q.x, q.y]); } const m = at(e, 1, Math.min(e.L * .6, 15)); out.push({ s: z.s1, x: m.x, y: m.y, p, c: e.c, w: z.e.w, ew: e.w, e }); } });
   return out;
 }
 const nm = e => names[e.n];
@@ -386,6 +393,8 @@ function icon(m) {
   const x = 24 + 17 * L, y = 22 - 15 * C, h = Math.atan2(L, -C), q = (d) => `${(x - 10 * Math.cos(Math.atan2(-C, L) + d)).toFixed(1)} ${(y - 10 * Math.sin(Math.atan2(-C, L) + d)).toFixed(1)}`; void h;
   const head = `M${q(.6)} L${x.toFixed(1)} ${y.toFixed(1)} L${q(-.6)}`;
   if (m.k === 'ring') { const p = r => `${(24 + r * L).toFixed(1)} ${(22 - r * C).toFixed(1)}`; const e = [24 + 20 * L, 22 - 20 * C], hd = d => `${(e[0] - 7 * Math.sin(m.a + d)).toFixed(1)} ${(e[1] + 7 * Math.cos(m.a + d)).toFixed(1)}`; return `<circle cx="24" cy="22" r="8" ${s.replace('"5"', '"4"')}/><path d="M24 45V31M${p(9)}L${p(20)}M${hd(.75)}L${p(20)}L${hd(-.75)}" ${s.replace('"5"', '"4"')}/>`; }
+  // back past my shoulder: up, round and down again
+  if (Math.abs(m.a) > 1.9) { const t = Math.min(Math.abs(m.a), PI), X = q => (m.a > 0 ? q : 48 - q).toFixed(1), ex = 32 + 8 * Math.sin(t), ey = 32, ux = (ex - 30) / hyp(ex - 30, 17), uy = 17 / hyp(ex - 30, 17), w = b => X(ex - 9 * (ux * Math.cos(b) - uy * Math.sin(b))) + ' ' + (ey - 9 * (uy * Math.cos(b) + ux * Math.sin(b))).toFixed(1); return `<path d="M${X(14)} 43V17A8 8 0 0 1 ${X(30)} 15L${X(ex)} ${ey}M${w(.7)}L${X(ex)} ${ey}L${w(-.7)}" ${s}/>`.replace('0 0 1', m.a > 0 ? '0 0 1' : '0 0 0'); }
   return `<path d="M24 44V22L${x.toFixed(1)} ${y.toFixed(1)} ${head}" ${s}/>`;
 }
 const dist = (u, k = KR) => { const d = u * k; return d >= 1000 ? (d < 1e5 ? (d / 1000).toFixed(1).replace('.', lang === 'en' ? '.' : ',') : Math.round(d / 1000)) + ' km' : Math.max(0, Math.round(d / 10) * 10) + ' m'; };
@@ -523,6 +532,7 @@ function softRed(p, w, fs, fe, H) {
 // where the red has to open: over my way across the oncoming lanes, and at the mouth of every street I must not enter
 function holes(R) {
   if (R.hx) return R.hx; const M = R.mid, N = M.length, pt = s => M[Math.max(0, Math.min(N - 1, Math.round(s / STEP)))];
+  for (const q of R.no) q.go = q.e.L <= 60 && [...R.of.keys()].some(f => f.b === q.e.a);
   R.hx = R.cross.map(([, a, b]) => { const q = pt((a + b) / 2); return { x: q[0], y: q[1], r: Math.max(3.5, Math.min(9, (b - a - 48) / 2)), f: 8 }; });
   for (const q of R.no) { let bd = 1e9, c = q.p[0]; const lo = Math.max(0, Math.floor((q.s - 60) / STEP)), hi = Math.min(N - 1, Math.ceil((q.s + 60) / STEP)); for (let i = lo; i <= hi; i++) { const d = hyp(M[i][0] - q.p[0][0], M[i][1] - q.p[0][1]); if (d < bd) bd = d, c = M[i]; }
     let r = (q.w + 1) / 2; for (const u of q.p) { let d = 1e9; for (let i = lo; i <= hi; i++) d = Math.min(d, hyp(M[i][0] - u[0], M[i][1] - u[1])); r = Math.max(r, hyp(u[0] - c[0], u[1] - c[1])); if (d > q.ew / 2 + q.w / 2) break; } q.h = [{ x: c[0], y: c[1], r: Math.min(r, 40), f: 14 }]; }
@@ -568,25 +578,50 @@ function lift(list, z, wd, vis) {
 }
 // which part of the route is drawn: around the car, or around the place the driver is looking at
 const lo = () => sim.free ? sim.free.s - Math.max(330, 1700 / cam.z) : sim.s - 90, hi = () => sim.free ? sim.free.s + Math.max(330, 1700 / cam.z) : sim.s + 330;
+let redC = null;
+function sheet(L, H, vis) {
+  const m = g.getTransform(), g0 = g; if (!redC) redC = document.createElement('canvas').getContext('2d'); const k = redC, c = k.canvas; if (c.width !== cv.width || c.height !== cv.height) { c.width = cv.width; c.height = cv.height; } else { k.setTransform(1, 0, 0, 1, 0, 0); k.clearRect(0, 0, c.width, c.height); }
+  k.setTransform(m); k.lineJoin = 'round'; g = k; for (const a of L) softRed(...a); g = g0;
+  const Q = [...H]; H.forEach((a, i) => { for (const b of H.slice(i + 1)) { const d = hyp(a.x - b.x, a.y - b.y); if (d > Math.max(a.r, b.r) && d < a.r + b.r + a.f + b.f) Q.push({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, r: Math.max(a.r, b.r), f: Math.max(a.f, b.f) }); } });
+  k.globalCompositeOperation = 'destination-out'; for (const h of Q) { const R = h.r + h.f; if (!vis([h.x - R, h.y - R, h.x + R, h.y + R])) continue; const G = k.createRadialGradient(h.x, h.y, h.r, h.x, h.y, R); for (let i = 0; i <= 8; i++) G.addColorStop(i / 8, `rgba(0,0,0,${1 - ease(i / 8)})`); k.fillStyle = G; k.beginPath(); k.arc(h.x, h.y, R, 0, 7); k.fill(); } k.globalCompositeOperation = 'source-over';
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(c, 0, 0); g.restore();
+}
 function reds(z, vis, wd) {
   if (!route.lane) return;
   const q0 = sim && sim.ask && sim.ask.m.k !== 'lane';
-  if (z > 1.2) { const H = holes(route);
-    for (const q of route.no) if (!(sim && sim.ask && q.s > sim.s - 5) && (!sim || q.s > lo() && q.s < hi()) && q.p.length > 1) softRed(q.p, wd({ w: q.ew }, q.c), 0, 34, q.h);
-    if (!q0) for (const [e, [a, b]] of route.of) if (vis(e.bb)) { const Q = e.q || [e.p]; Q.forEach((p, i) => softRed(p, wd(e, e.c), a && !i ? 34 : 0, b && i === Q.length - 1 ? 34 : 0, H)); }
+  if (z > 1.2) { const H = holes(route), L = [], Z = [];
+    for (const q of route.no) if (!(sim && sim.ask && q.s > sim.s - 5) && (!sim || q.s > lo() && q.s < hi()) && q.p.length > 1) { L.push([q.p, wd({ w: q.ew }, q.c), 0, q.go ? 0 : 34]); Z.push(...q.h); }
+    if (!q0) for (const [e, [a, b]] of route.of) if (vis(e.bb)) { const Q = e.q || [e.p]; Q.forEach((p, i) => L.push([p, wd(e, e.c), a && !i ? 34 : 0, b && i === Q.length - 1 ? 34 : 0])); } if (L.length) sheet(L, [...H, ...Z], vis);
   }
   if (z >= .45) for (const h of route.half) { if (sim && (h.b * STEP < lo() || h.a * STEP > hi())) continue; if (q0 && h.b * STEP > sim.s) { const n = Math.floor(sim.s / STEP) - h.a; if (n > 2) softRed(h.p.slice(0, n), h.w / 2, h.j ? 0 : 18, 8); } else { let p = h.p, fs = h.j ? 0 : 20, fe = h.jn ? 0 : 20; if (sim) { const i = Math.max(0, Math.floor((lo()) / STEP) - h.a), k = Math.floor((hi()) / STEP) - h.a; if (i > 0) fs = 0; if (k < p.length) fe = 40; p = p.slice(i, k + 1); } if (p.length > 1) softRed(p, h.w / 2, fs, fe); } }
 }
 // rounded street corners: fill the notch between two neighbouring arms of a junction with a curve
 const corner = new Map();
+// the arms of a junction, in order around it
+const turnOf = n => (arms.get(n) || []).map(([e, k]) => { const o = at(e, k, 0), q = at(e, k, Math.min(9, e.L * .7)); return [e, k, Math.atan2(q.y - o.y, q.x - o.x)]; }).sort((a, b) => a[2] - b[2]);
+// small closed gaps between the roads of one junction are asphalt too
+function voids(n) {
+  const out = []; for (const [e0, k0] of arms.get(n) || []) {
+    if (e0.L > 34) continue; let e = e0, k = k0, len = 0, i = 0, ok = false; const pts = [], es = [];
+    for (; i < 9; i++) { if (e.L > 34 || (len += e.L) > 110) break; const q = k ? [...e.p].reverse() : e.p; for (let j = 0; j < q.length - 1; j++) pts.push(q[j]); es.push(e); const m = k ? e.a : e.b, S = turnOf(m), j = S.findIndex(a => a[0] === e && a[1] === 1 - k); if (j < 0) break; const t = S[(j + S.length - 1) % S.length]; e = t[0]; k = t[1]; if (e === e0 && k === k0) { ok = m === n; break; } if (m === n) break; }
+    if (!ok || pts.length < 3 || new Set(es).size < es.length) continue; let A = 0; pts.forEach((a, j) => { const b = pts[(j + 1) % pts.length]; A += a[0] * b[1] - b[0] * a[1]; }); if (A < 8) continue;
+    const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]), x1 = Math.max(...xs), y1 = Math.max(...ys); let open = 0;
+    for (let x = Math.min(...xs) + 1; x < x1 && open < 3.5; x += 2) for (let y = Math.min(...ys) + 1; y < y1; y += 2) { let inn = false, d = 1e9; pts.forEach((a, j) => { const b = pts[(j + 1) % pts.length]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) inn = !inn; }); if (!inn) continue; for (const f of es) for (let j = 1; j < f.p.length; j++) { const u = f.p[j - 1], v = f.p[j], X = v[0] - u[0], Y = v[1] - u[1], t = Math.max(0, Math.min(1, ((x - u[0]) * X + (y - u[1]) * Y) / (X * X + Y * Y || 1))); d = Math.min(d, hyp(x - u[0] - t * X, y - u[1] - t * Y) - f.w / 2); } open = Math.max(open, d); }
+    if (open < 3.5) out.push(pts);
+  } return out;
+}
 function corners(n) {
   const A = arms.get(n) || []; if (A.length < 2) return null; const P = new Path2D(), Q = new Path2D(); let c = 0, any = false, X, Y;
   const D = A.map(([e, k]) => { const o = at(e, k, 0), q = at(e, k, Math.min(9, e.L * .7)), l = hyp(q.x - o.x, q.y - o.y) || 1; X = o.x; Y = o.y; c = Math.max(c, e.c < 7 ? e.c : 0); return { e, k, x: (q.x - o.x) / l, y: (q.y - o.y) / l, h: e.w / 2, L: e.L, t: Math.atan2(q.y - o.y, q.x - o.x) }; }).sort((a, b) => a.t - b.t);
-  D.forEach((u, i) => { const v = D[(i + 1) % D.length]; let a = v.t - u.t; if (a <= 0) a += 2 * PI; if (u === v || a < .3 || a > 2.75) return; const s = Math.sin(a), p = (v.h + u.h * Math.cos(a)) / s, q = (u.h + v.h * Math.cos(a)) / s, R = a < 1 ? 11 : 6.5; if (p < 0 || q < 0 || p + 1 > u.L || q + 1 > v.L || p > 32) return;
-    const x = X + u.x * p - u.y * u.h, y = Y + u.y * p + u.x * u.h, ru = Math.min(R, u.L - p), rv = Math.min(R, v.L - q), bx = x + u.x * ru, by = y + u.y * ru, ex = x + v.x * rv, ey = y + v.y * rv, il = hyp(X - x, Y - y) || 1, ix = (X - x) / il * 1.6, iy = (Y - y) / il * 1.6; any = true;
-    P.moveTo(bx, by); P.quadraticCurveTo(x, y, ex, ey); P.lineTo(ex - v.y * 1.2, ey + v.x * 1.2); P.lineTo(x + ix, y + iy); P.lineTo(bx + u.y * 1.2, by - u.x * 1.2); P.closePath(); Q.moveTo(bx, by); Q.quadraticCurveTo(x, y, ex, ey); });
+  // both kerbs follow the real bend of their street; where they meet, a smooth curve
+  const kerb = (u, s) => { const o = [], T = Math.min(u.L, 46); for (let t = 0; ; t = Math.min(T, t + 1)) { const c = at(u.e, u.k, t); o.push([c.x - c.dy * u.h * s, c.y + c.dx * u.h * s, c.x, c.y]); if (t >= T) break; } return o; };
+  D.forEach((u, i) => { const v = D[(i + 1) % D.length]; let a = v.t - u.t; if (a <= 0) a += 2 * PI; if (u === v || a < .1 || a > 2.75) return; const U = kerb(u, 1), V = kerb(v, -1); let I = null, best = 1e9;
+    for (let m = 1; m < U.length; m++) for (let k = 1; k < V.length && m + k < best; k++) { const p = U[m - 1], q = U[m], r = V[k - 1], s = V[k], ax = q[0] - p[0], ay = q[1] - p[1], bx = s[0] - r[0], by = s[1] - r[1], d = ax * by - ay * bx; if (Math.abs(d) < 1e-6) continue; const f = ((r[0] - p[0]) * by - (r[1] - p[1]) * bx) / d, h = ((r[0] - p[0]) * ay - (r[1] - p[1]) * ax) / d; if (f < 0 || f > 1 || h < 0 || h > 1) continue; best = m + k; I = [m, k, p[0] + ax * f, p[1] + ay * f]; }
+    if (!I) return; const R = a < .5 ? 5 : a < 1 ? 10 : 6, m = Math.min(U.length - 1, I[0] + R), k = Math.min(V.length - 1, I[1] + R), b = U[m], e = V[k]; any = true;
+    P.moveTo(b[0], b[1]); P.quadraticCurveTo(I[2], I[3], e[0], e[1]); for (let j = k; j >= 0; j--) P.lineTo(V[j][2], V[j][3]); for (let j = 0; j <= m; j++) P.lineTo(U[j][2], U[j][3]); P.closePath(); Q.moveTo(b[0], b[1]); Q.quadraticCurveTo(I[2], I[3], e[0], e[1]); });
+  for (const f of voids(n)) { f.forEach((q, i) => i ? P.lineTo(q[0], q[1]) : P.moveTo(q[0], q[1])); P.closePath(); any = true; }
   // a wide road that goes on narrower: ease its edges in, no step
-  for (const u of D) for (const v of D) { const d = u.h - v.h; if (u === v || d < .6 || u.e.ring || v.e.ring || v.e.link && !u.e.link || u.x * v.x + u.y * v.y > -.9) continue; const T = Math.min(v.L * .9, Math.max(16, d * 8)); if (T < 8) continue; const l = [], z = []; for (let i = 0; i <= 10; i++) { const f = i / 10, c = at(v.e, v.k, T * f), h = v.h + d * (1 - f * f * (3 - 2 * f)); l.push([c.x - c.dy * h, c.y + c.dx * h]); z.push([c.x + c.dy * h, c.y - c.dx * h]); } any = true; for (const [K, pts] of [[Q, l], [Q, z], [P, [...l, ...z.reverse()]]]) { pts.forEach((q, i) => i ? K.lineTo(q[0], q[1]) : K.moveTo(q[0], q[1])); } P.closePath(); }
+  if (A.length < 4) for (const u of D) for (const v of D) { const d = u.h - v.h; if (u === v || d < .6 || u.e.ring || v.e.ring || v.e.link && !u.e.link || u.x * v.x + u.y * v.y > -.9) continue; const T = Math.min(v.L * .9, Math.max(16, d * 8)); if (T < 12) continue; const l = [], z = []; for (let i = 0; i <= 10; i++) { const f = i / 10, c = at(v.e, v.k, T * f), h = v.h + d * (1 - f * f * (3 - 2 * f)); l.push([c.x - c.dy * h, c.y + c.dx * h]); z.push([c.x + c.dy * h, c.y - c.dx * h]); } any = true; for (const [K, pts] of [[Q, l], [Q, z], [P, [...l, ...z.reverse()]]]) { pts.forEach((q, i) => i ? K.lineTo(q[0], q[1]) : K.moveTo(q[0], q[1])); } P.closePath(); }
   return any ? { P, Q, big: c < 3 } : null;
 }
 function paint() {
@@ -595,7 +630,7 @@ function paint() {
   // every dot of the screen is used; only while the finger moves the map it is drawn a little lighter, then sharp again
   const dpr = Math.min(D, Math.sqrt(14e6 / (vw * vh)), sim ? sim.f < 1 ? Math.min(2, sharp) : sharp : moving ? 2 : 3); clearTimeout(crisp); if (moving && D > 2) crisp = setTimeout(() => { painted = 0; draw(); }, 140);
   if (cv.width !== Math.round(vw * dpr) || cv.height !== Math.round(vh * dpr)) { cv.width = Math.round(vw * dpr); cv.height = Math.round(vh * dpr); }
-  const z = cam.z;
+  const z = cam.z, BIG = z > 1.2 ? C.road : z > .7 ? mix(C.big, C.road, (z - .7) / .5) : C.big;
   g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = C.land; g.fillRect(0, 0, vw, vh);
   const cs = [wor(0, 0), wor(vw, 0), wor(0, vh), wor(vw, vh)], x0 = Math.min(...cs.map(c => c[0])), x1 = Math.max(...cs.map(c => c[0])), y0 = Math.min(...cs.map(c => c[1])), y1 = Math.max(...cs.map(c => c[1]));
   const vis = b => b[0] < x1 && b[2] > x0 && b[1] < y1 && b[3] > y0;
@@ -622,8 +657,8 @@ function paint() {
   const bw = by.map(l => { const m = new Map(); for (const e of l) { const k = Math.round((e.w || W[e.c]) * 10), o = m.get(k); o ? o.push(e) : m.set(k, [e]); } return [...m.values()]; });
   if (z >= .3) bores(list, z, wd);
   if (z >= .3) for (let c = 7; c >= 0; c--) for (const o of bw[c]) { g.beginPath(); for (const e of o) for (const q of e.q || [e.p]) trace(q, z < .3); g.strokeStyle = C.edge; g.lineWidth = wd(o[0], c) + 2 / z; g.stroke(); }
-  if (z > 1.2) { const did = new Set(), T = []; for (const e of list) if (!e.tun) for (const n of [e.a, e.b]) if (!did.has(n)) { did.add(n); let o = corner.get(n); if (o === undefined) corner.set(n, o = corners(n)); if (o) T.push(o); } g.strokeStyle = C.edge; g.lineWidth = 2 / z; for (const o of T) g.stroke(o.Q); for (const o of T) { g.fillStyle = o.big ? C.big : C.road; g.fill(o.P); } }
-  for (let c = 7; c >= 0; c--) for (const o of bw[c]) { g.beginPath(); for (const e of o) for (const q of e.q || [e.p]) trace(q, z < .3); g.strokeStyle = z < .3 ? (c < 3 ? C.bigLow : C.low) : c < 3 ? C.big : C.road; g.lineWidth = wd(o[0], c); g.stroke(); }
+  if (z > 1.2) { const did = new Set(), T = []; for (const e of list) if (!e.tun) for (const n of [e.a, e.b]) if (!did.has(n)) { did.add(n); let o = corner.get(n); if (o === undefined) corner.set(n, o = corners(n)); if (o) T.push(o); } g.strokeStyle = C.edge; g.lineWidth = 2 / z; for (const o of T) g.stroke(o.Q); for (const o of T) { g.fillStyle = o.big ? BIG : C.road; g.fill(o.P); } }
+  for (let c = 7; c >= 0; c--) for (const o of bw[c]) { g.beginPath(); for (const e of o) for (const q of e.q || [e.p]) trace(q, z < .3); g.strokeStyle = z < .3 ? (c < 3 ? C.bigLow : C.low) : c < 3 ? BIG : C.road; g.lineWidth = wd(o[0], c); g.stroke(); }
   if (route) reds(z, vis, wd);
   if (z > .05) for (const t of VT) for (const r of t.r) if (vis(r.b)) { g.strokeStyle = r.lr ? C.lr : C.rail; g.lineWidth = Math.max(1.2 / z, .8); g.setLineDash(r.lr ? [] : [6 / z, 4 / z]); g.stroke(r.P); g.setLineDash([]); }
   if (z > 1.4) { g.beginPath(); for (const e of list) if (!e.one && !e.many && !e.ring && e.c < 7 && e.L > 12) for (const q of e.q || [e.p]) trace(q); g.strokeStyle = C.line; g.lineWidth = .28; g.lineCap = 'butt'; g.setLineDash([2.6, 2.6]); g.stroke(); g.setLineDash([]); g.lineCap = 'round'; }
