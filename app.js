@@ -23,7 +23,50 @@ let cam = { x: 0, y: 0, z: 0.02, r: 0 }, A = null, B = null, route = null, pick 
 const CELL = 400;
 
 /* ---------- loading ---------- */
-const load = async u => { const r = await fetch(u); if (!r.ok) throw Error(u + ' ' + r.status); return r.json(); };
+// compact map files: numbers of one kind lie together, small differences in place of whole numbers, all squeezed with gzip
+const SHAPES = (() => {
+  const e = ['t', 'i', 'i', 'i', 'i', 'i', 'i', 'i', 'f', 'j', 'j'], l = x => ['l', x];
+  const x = {}; for (const k of 'zylovtuek') x[k] = 'v'; for (const k of 'kdfwhrmqsacgjn') x[k] = 'v'; for (const k of ['pk', 'pw', 'cs', 'sl', 'ar']) x[k] = 'v';
+  return { t: { i: 'i', n: l('s'), e: l(e), b: l(['t', 'i', 'i', 'i']), b3: l(['t', 'i', 'i', 'i']), s: l('i'), g: l(['t', 'i', l('f')]), w: l(l('f')), r: l(['t', 'i', 'f']), p: l(['t', 's', 'i', 'i', 'i', 'i', 'i']), x }, b: { h: l(['t', 'i', 'i', 'n6', 'j']), t: l(['t', 'i', 'i', 'f']) },
+    a: l(['t', 'i', 'j', l('i'), l('i')]), towns: l(['t', 's', l('f')]), state: { coast: l(l('f')), lakes: l(l('f')), over: l(l('f')), h: l(['t', 'i', 'f']) }, coast: l(l('f')), search: { l: l(['t', 's', 'i', 'i', 'i', 'j']), m: l('s'), s: l(['t', 's', l('i5')]) }, top: l(['t', 's', 'i', 'i', 'i', 'i', 'i']) };
+})();
+// reader for one shape; I = next number stream, S = next text stream. Order of asking for streams is the order of the file
+function reader(sh, I, S) {
+  if (sh === 'i') { const a = I(); return () => a(); }
+  if (sh === 's') { const a = S(); return () => a(); }
+  if (sh === 'j') { const a = S(); return () => { const s = a(); return s === '0' ? 0 : JSON.parse(s); }; }
+  if (sh === 'f') { const n = I(), x0 = I(), y0 = I(), dx = I(), dy = I(); return () => { const N = n(), o = new Array(N); for (let i = 0; i < N; i++) o[i] = i < 2 ? i ? y0() : x0() : i & 1 ? dy() : dx(); return o; }; }
+  if (sh === 'i5') { const C = [I(), I(), I(), I(), I()]; return () => C.map(c => c()); }
+  if (sh === 'n6') { const n = I(), C = [I(), I(), I(), I(), I(), I()]; return () => { const N = n(), o = new Array(N * 6); let x = 0; for (let i = 0; i < N; i++) { o[i * 6] = C[0](); x = o[i * 6 + 1] = x + C[1](); for (let k = 2; k < 6; k++) o[i * 6 + k] = C[k](); } return o; }; }
+  if (sh === 'v') { const k = I(), a = reader('f', I, S), n = I(), b = reader('f', I, S); return () => { if (!k()) return a(); const N = n(), o = new Array(N); for (let i = 0; i < N; i++) o[i] = b(); return o; }; }
+  if (sh[0] === 'l') { const n = I(), a = reader(sh[1], I, S); return () => { const N = n(), o = new Array(N); for (let i = 0; i < N; i++) o[i] = a(); return o; }; }
+  if (sh[0] === 't') { const n = I(), a = sh.slice(1).map(s => reader(s, I, S)); return () => { const N = n(), o = new Array(N); for (let i = 0; i < N; i++) o[i] = a[i](); return o; }; }
+  const K = Object.keys(sh), has = I(), a = K.map(k => reader(sh[k], I, S)); return () => { const o = {}; for (let i = 0; i < K.length; i++) if (has()) o[K[i]] = a[i](); return o; };
+}
+// one piece out of an opened pack: [streams...], each number stream = flag, low bytes, high parts
+function unpiece(kind, u8) {
+  let p = 0; const num = () => { let v = 0, m = 1, c; do { c = u8[p++]; v += (c & 127) * m; m *= 128; } while (c & 128); return v; };
+  const I = () => { const n = num(); if (!n) return () => 0; const d = u8[p++], lo = p; p += n; const hl = num(); let h = p; p += hl; let i = lo, v = 0; const wide = hl > 0; return () => { let z = u8[i++]; if (wide) { let m = 256, c; do { c = u8[h++]; z += (c & 127) * m; m *= 128; } while (c & 128); } const s = z % 2 ? -(z + 1) / 2 : z / 2; return d ? v += s : s; }; };
+  const S = () => { const n = num(), a = new TextDecoder().decode(u8.subarray(p, p + n)).split('\n'); p += n; let i = 0; return () => a[i++]; };
+  return reader(SHAPES[kind], I, S)();
+}
+// a pack: count, then [name, length] of each piece, then the pieces
+function openPack(kind, u8) { let p = 0; const num = () => { let v = 0, m = 1, c; do { c = u8[p++]; v += (c & 127) * m; m *= 128; } while (c & 128); return v; }, n = num(), L = []; for (let i = 0; i < n; i++) L.push([num(), num()]); const o = {}; for (const [k, l] of L) { const a = u8.subarray(p, p += l); Object.defineProperty(o, k, { get: () => unpiece(kind, a) }); } return o; }
+
+// gzip is opened by the phone itself; phones from before 2023 get the small opener below
+async function gun(r) { if (window.DecompressionStream && !window.OLDGZ) return new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); return inflate(new Uint8Array(await r.arrayBuffer())); }
+function inflate(s) {
+  let p = 10, bb = 0, bn = 0, n = 0; const f = s[3]; if (f & 4) p += 2 + s[p] + s[p + 1] * 256; if (f & 8) while (s[p++]); if (f & 16) while (s[p++]); if (f & 2) p += 2;
+  const L = s.length, o = new Uint8Array((s[L - 4] | s[L - 3] << 8 | s[L - 2] << 16 | s[L - 1] << 24) >>> 0), bits = k => { while (bn < k) { bb |= s[p++] << bn; bn += 8; } const v = bb & (1 << k) - 1; bb >>>= k; bn -= k; return v; };
+  const tree = A => { const c = new Uint16Array(16), at = new Uint16Array(16), y = new Uint16Array(A.length); for (const l of A) c[l]++; c[0] = 0; for (let i = 1; i < 16; i++) at[i] = at[i - 1] + c[i - 1]; A.forEach((l, i) => { if (l) y[at[l]++] = i; }); return { c, y }; };
+  const sym = t => { let code = 0, first = 0, ix = 0; for (let l = 1; l < 16; l++) { code |= bits(1); const c = t.c[l]; if (code - c < first) return t.y[ix + code - first]; ix += c; first = first + c << 1; code <<= 1; } throw Error('gzip'); };
+  const LB = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258], LX = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0], DB = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577], DX = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
+  for (let end = 0; !end;) { end = bits(1); const k = bits(2); if (!k) { bb = bn = 0; const l = s[p] | s[p + 1] << 8; p += 4; o.set(s.subarray(p, p + l), n); p += l; n += l; continue; }
+    let lt, dt; if (k === 1) { const A = []; for (let i = 0; i < 288; i++) A.push(i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8); lt = tree(A); dt = tree(Array(30).fill(5)); } else { const a = bits(5) + 257, b = bits(5) + 1, c = bits(4) + 4, C = Array(19).fill(0), O = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]; for (let i = 0; i < c; i++) C[O[i]] = bits(3); const ct = tree(C), A = []; while (A.length < a + b) { const y = sym(ct); if (y < 16) A.push(y); else { const v = y === 16 ? A[A.length - 1] : 0; let r = y === 16 ? 3 + bits(2) : y === 17 ? 3 + bits(3) : 11 + bits(7); while (r--) A.push(v); } } lt = tree(A.slice(0, a)); dt = tree(A.slice(a)); }
+    for (;;) { let y = sym(lt); if (y < 256) { o[n++] = y; continue; } if (y === 256) break; y -= 257; let l = LB[y] + bits(LX[y]); const d = sym(dt), g = DB[d] + bits(DX[d]); while (l--) { o[n] = o[n - g]; n++; } } }
+  return o;
+}
+const load = async u => { const m = /(main|search|state|top|towns|coast)\.bin$/.exec(u), r = await fetch(u); if (!r.ok) throw Error(u + ' ' + r.status); return m ? openPack(m[1] === 'main' ? 't' : m[1], await gun(r))[0] : r.json(); };
 let whole = false, opened; const full = new Promise(r => opened = r), rest0 = () => new Promise(r => setTimeout(r)); // whole = the road network is here
 const toXY = (lat, lon) => [(lon - 153.10) * RE - OX, (mer(lat) - MY) * RE - OY], latOf = y => Math.atan(Math.sinh(((y + OY) / RE + MY) * RAD)) / RAD, onMap = (x, y) => tiles.some(t => x >= t.x && y >= t.y && x < t.x + t.s && y < t.y + t.s);
 function path(d) {
@@ -131,25 +174,25 @@ function addRoads(d, S) {
 // one square of the map: streets, parks, water, places; buildings and trees come separately and only up close
 const flying = new Map();
 let AU = null, twin = new Map(), nodes = 0, home0 = null; // the states, border points known under two numbers, points so far, the state the person is in
-const auAt = load('au.json').then(a => { if (window.LEFT_NET) for (const S of a.regs) if (S.p) S.p = LEFT_NET + S.p, S.net = 1; return a; }), subsAt = load('subs.json'), coastAt = { p: null, get() { if (!this.p) { this.p = load('coast.json'); this.p.catch(() => { this.p = null; }); } return this.p; } }; subsAt.catch(() => { });
+const auAt = load('au.json').then(a => { if (window.LEFT_NET) for (const S of a.regs) if (S.p) S.p = LEFT_NET + S.p, S.net = 1; return a; }), subsAt = load('subs.json'), coastAt = { p: null, get() { if (!this.p) { this.p = load('coast.bin'); this.p.catch(() => { this.p = null; }); } return this.p; } }; subsAt.catch(() => { });
 // the roads of one state: its main network first, local streets square by square
 function openS(S) {
   if (S.pr) return S.pr; const my = era; S.age = my;
   const p = S.pr = (async () => {
-    const n = await again(S.p + 'main.json'); if (my !== era) return; S.eb = E.length; for (let i = 0; i < S.ne; i++) E.push(undefined); S.nb = nodes; nodes += S.nn;
+    const n = await again(S.p + 'main.bin'); if (my !== era) return; S.eb = E.length; for (let i = 0; i < S.ne; i++) E.push(undefined); S.nb = nodes; nodes += S.nn;
     for (const [a, na, b, nb2] of AU.links) { const P = AU.regs[a], Q = AU.regs[b]; if (P !== S && Q !== S || P.eb < 0 || Q.eb < 0) continue; const [x, y] = P === S ? [na + S.nb, nb2 + Q.nb] : [nb2 + S.nb, na + P.nb]; if (!twin.has(x)) twin.set(x, twin.get(y) ?? y); }
     await rest0(); mainE = mainE.concat(await addSlow(n, S)); S.on = true; coat(S); townsOf(S); draw();
   })(); p.catch(() => { if (S.pr === p) S.pr = null; }); return p;
 }
 async function again(u) { for (let k = 0; ; k++) try { return await load(u); } catch (e) { if (k > 3) throw e; await new Promise(r => setTimeout(r, 900 * (k + 1))); } }
 // lakes and the big roads of a state as one drawing, for the map seen from far away
-function coat(S) { if (S.ov) return; S.ov = 1; const my = era; again(S.p + 'state.json').then(d => { if (my === era) lay(d); }).catch(() => { S.ov = 0; }); }
+function coat(S) { if (S.ov) return; S.ov = 1; const my = era; again(S.p + 'state.bin').then(d => { if (my === era) lay(d); }).catch(() => { S.ov = 0; }); }
 function lay(d) { over.lakes.push(...d.lakes.map(shape)); over.big.push(strokes(d.over[0])); over.mid.push(strokes(d.over[1])); draw(); }
 // names of streets and the best known places of a state
 function searchS(S) {
   if (S.sp) return S.sp; const my = era;
-  const p = S.sp = (async () => { const [q, o] = await Promise.all([again(S.p + 'search.json'), again(S.p + 'top.json')]); await full; if (my !== era) return; const ln = [...S.sub.map(o => o.n), ...q.m], away = S !== home0 ? S.s : ''; let c = 0;
-    for (const [n, ...v] of q.s) { for (let i = 0; i < v.length; i += 5) { const o = { n: n + ', ' + ln[v[i]], x: v[i + 1] / 2 - OX, y: v[i + 2] / 2 - OY, t: 'ulica', h: v[i + 3], hp: S.p + 'a/' + v[i + 4], X: v[i + 1], Y: v[i + 2], e: '', S, z: S.sub[v[i]] && S.sub[v[i]].z }; o.k = norm(o.n) + ' '; idx.push(o); } if (!(++c & 1023)) { await rest0(); if (my !== era) return; } }
+  const p = S.sp = (async () => { const [q, o] = await Promise.all([again(S.p + 'search.bin'), again(S.p + 'top.bin')]); await full; if (my !== era) return; const ln = [...S.sub.map(o => o.n), ...q.m], away = S !== home0 ? S.s : ''; let c = 0;
+    for (const [n, R] of q.s) { for (const v of R) { const i = 0; const o = { n: n + ', ' + ln[v[i]], x: v[i + 1] / 2 - OX, y: v[i + 2] / 2 - OY, t: 'ulica', h: v[i + 3], hp: S.p + 'a/' + (v[i + 4] >> 2), X: v[i + 1], Y: v[i + 2], e: '', S, z: S.sub[v[i]] && S.sub[v[i]].z }; o.k = norm(o.n) + ' '; idx.push(o); } if (!(++c & 1023)) { await rest0(); if (my !== era) return; } }
     S.found = true; homesOf = { q: null, got: [], p: null }; last1 = null; setShops(o, null, S); if (document.body.dataset.view === 'find') list(); draw(); setTimeout(ready1, 900);
   })(); p.catch(() => { if (S.sp === p) S.sp = null; }); return p;
 }
@@ -165,11 +208,11 @@ function statesFor(a, b) {
   walk([s], [{ x: a.x, y: a.y, c: 0 }]); if (!C.length) return null; const m = Math.min(...C.map(c => c[0])), O = new Set([s, e]); for (const [c, q] of C) if (c <= m * 1.12 + 2000) for (const v of q) O.add(v); return [...O].map(i => R[i]);
 }
 const saved = async u => { try { const a = await auAt; if (!window.caches) return null; const c = await caches.open((a.regs.find(S => S.p && u.startsWith(S.p)) || a.regs[0]).id); return await c.match(new URL(u, location.href).href); } catch { return null; } };
-async function bring(u) { for (let k = 0; ; k++) try { const r = await saved(u) || await fetch(u); if (!r.ok) throw Error(u + ' ' + r.status); return await r.json(); } catch (e) { if (k > 2) throw e; await new Promise(r => setTimeout(r, 700 * (k + 1))); } }
+async function bring(u) { for (let k = 0; ; k++) try { const r = await saved(u) || await fetch(u); if (!r.ok) throw Error(u + ' ' + r.status); const k = /([tba])\/\d+\.bin$/.exec(u)[1], o = openPack(k, await gun(r)); if (k !== 'a') return o; const B = {}; for (const [h, ...v] of o[0]) B[h] = v; return B; } catch (e) { if (k > 2) throw e; await new Promise(r => setTimeout(r, 700 * (k + 1))); } }
 let era = 0; // goes up when the zero point moves, so late answers for the old one are dropped
 const packs = new Map();
 async function piece(d, t) {
-  const u = t.S.p + d + '/' + t[d === 't' ? 'pt' : 'pb'] + '.json'; let p = packs.get(u); packs.delete(u); if (!p) { p = bring(u); p.catch(() => packs.delete(u)); } packs.set(u, p); if (packs.size > 8) packs.delete(packs.keys().next().value);
+  const u = t.S.p + d + '/' + t[d === 't' ? 'pt' : 'pb'] + '.bin'; let p = packs.get(u); packs.delete(u); if (!p) { p = bring(u); p.catch(() => packs.delete(u)); } packs.set(u, p); if (packs.size > 8) packs.delete(packs.keys().next().value);
   return (await p)[t.k];
 }
 function need(t) {
@@ -204,7 +247,7 @@ function build2(L) {
 // very far from here the drawing would lose sharpness, so the zero point follows the person; states left far behind are forgotten with it
 const zeroAt = (x, y) => { const dx = Math.round(x / CELL) * CELL, dy = Math.round(y / CELL) * CELL; OX += dx; OY += dy; KR = Math.cos(latOf(0) * RAD) / Math.cos(28 * RAD); return [dx, dy]; };
 async function rebase(p, want = []) {
-  const far = hyp(p.x, p.y) >= 2e5; if (!far && AU.regs.filter(S => S.pr && !want.includes(S)).length < 2) return; const S = stateAt(p.x, p.y), [st, L, co] = await Promise.all([again(S.p + 'state.json'), subsAt, coastAt.get()]);
+  const far = hyp(p.x, p.y) >= 2e5; if (!far && AU.regs.filter(S => S.pr && !want.includes(S)).length < 2) return; const S = stateAt(p.x, p.y), [st, L, co] = await Promise.all([again(S.p + 'state.bin'), subsAt, coastAt.get()]);
   era++; flying.clear(); const [dx, dy] = far ? zeroAt(p.x, p.y) : [0, 0];
   for (const q of new Set([A, B, cam, spot])) if (q) { q.x -= dx; q.y -= dy; } if (towns) for (const t of towns) { for (const P of t.P) for (const q of P) { q[0] -= dx; q[1] -= dy; } t.b = [t.b[0] - dx, t.b[1] - dy, t.b[2] - dx, t.b[3] - dy]; }
   build(st, co, S); build2(L); await openS(S); searchS(S).catch(() => { }); far1();
@@ -1480,7 +1523,7 @@ function goLive() {
 }
 async function stash(R) {
   if (!APP || window.Capacitor) return; const L = new Set(); let last = -1e9; for (let i = 0; i < R.pts.length; i++) if (R.cu[i] - last > 600) { last = R.cu[i]; for (const t of around(R.pts[i], 1200)) L.add(t); }
-  for (const u of new Set([...L].flatMap(t => ['t/' + t.pt, 'b/' + t.pb]))) try { await (await fetch(u + '.json')).arrayBuffer(); } catch { }
+  for (const u of new Set([...L].flatMap(t => [t.S.p + 't/' + t.pt, t.S.p + 'b/' + t.pb]))) try { await (await fetch(u + '.bin')).arrayBuffer(); } catch { }
 }
 function follow() {
   stash(route.whole || route);
@@ -1491,7 +1534,7 @@ function endLive() { navigator.geolocation.clearWatch(watch); watch = null; docu
 // a welcome sign when the road enters another suburb; it waits for a calm stretch and never takes a tap
 const KNOWN = {"Cairns City": ["🐠", "Vrata Velikog koraljnog grebena", "Gateway to the Great Barrier Reef"], "Surfers Paradise": ["🏄", "Neboderi i duga zlatna plaža", "Skyscrapers and a long golden beach"], "Broadbeach": ["🎰", "Kasino The Star i Pacific Fair", "The Star casino and Pacific Fair"], "Burleigh Heads": ["🌴", "Surferi i nacionalni park uz more", "Surfers and a national park by the sea"], "Coolangatta": ["🌊", "Slavni surferski val kod Snapper Rocksa", "The famous surf break at Snapper Rocks"], "Currumbin": ["🦜", "Šarene papige koje jedu iz ruke", "Colourful lorikeets that eat from your hand"], "Southport": ["⛵", "Zaljev Broadwater", "The Broadwater"], "Main Beach": ["🐬", "Sea World i jahte", "Sea World and yachts"], "Nerang": ["⛰️", "Vrata u brda i prašumu", "Gateway to the hinterland"], "Robina": ["🛍️", "Veliki trgovački centar i stadion", "Big shopping centre and stadium"], "Coomera": ["🎢", "Dreamworld", "Dreamworld"], "Oxenford": ["🎬", "Movie World", "Movie World"], "Mudgeeraba": ["🐴", "Selo na rubu brda", "A village at the edge of the hills"], "Springbrook": ["💧", "Slapovi i prašuma", "Waterfalls and rainforest"], "Natural Bridge": ["✨", "Slap kroz stijenu i krijesnice", "A waterfall through rock and glow worms"], "Tamborine Mountain": ["🌿", "Šetnja kroz krošnje prašume", "A walk through the rainforest canopy"], "Hope Island": ["⛳", "Golf i marine", "Golf and marinas"], "Palm Beach": ["🏖️", "Duga plaža i potok Tallebudgera", "A long beach and Tallebudgera Creek"], "Bilinga": ["✈️", "Zračna luka Gold Coast", "Gold Coast Airport"], "Varsity Lakes": ["🦆", "Jezera i staze za šetnju", "Lakes and walking paths"], "Carrara": ["🏉", "Stadion i velika tržnica", "Stadium and big markets"], "Benowa": ["🌸", "Botanički vrt", "Botanic gardens"], "Labrador": ["🐦", "Pelikani uz more", "Pelicans by the water"], "Runaway Bay": ["🛥️", "Marina i mirna voda", "Marina and calm water"], "Paradise Point": ["🌅", "Park uz Broadwater", "A park by the Broadwater"], "South Stradbroke": ["🏝️", "Pješčani otok bez mosta", "A sand island with no bridge"], "Binna Burra": ["🌳", "Staze kroz drevnu prašumu", "Trails through ancient rainforest"], "O'Reilly": ["🌉", "Viseći mostovi u krošnjama", "Rope bridges in the treetops"], "Canungra": ["🍇", "Vinograd i alpake", "A vineyard and alpacas"], "Advancetown": ["🏞️", "Jezero i brana Hinze", "Hinze Dam and its lake"], "Beenleigh": ["🥃", "Stara destilerija ruma", "An old rum distillery"], "Yatala": ["🥧", "Slavne pite iz Yatale", "The famous Yatala pies"], "Jacobs Well": ["🎣", "Ribolov i čamci", "Fishing and boats"], "Brisbane City": ["🌉", "Rijeka i most Story Bridge", "The river and Story Bridge"], "South Brisbane": ["🎡", "South Bank i kotač uz rijeku", "South Bank and the wheel by the river"], "Fortitude Valley": ["🎶", "Glazba i noćni život", "Music and nightlife"], "Fig Tree Pocket": ["🐨", "Koale u parku Lone Pine", "Koalas at Lone Pine"], "Redcliffe": ["🕺", "Rodno mjesto slave Bee Geesa", "Where the Bee Gees started out"], "Ipswich": ["🚂", "Željeznica i stare kuće", "Railways and old houses"], "Toowoomba City": ["🌷", "Grad cvijeća", "The garden city"], "Beerwah": ["🐊", "Australia Zoo", "Australia Zoo"], "Glass House Mountains": ["⛰️", "Neobične vulkanske planine", "Strange volcanic peaks"], "Caloundra": ["🏖️", "Mirne plaže", "Calm beaches"], "Mooloolaba": ["🦈", "Plaža i veliki akvarij", "Beach and a big aquarium"], "Montville": ["🏡", "Selo s pogledom na obalu", "A village with a view to the coast"], "Maleny": ["🧀", "Sir i zeleni brežuljci", "Cheese and green hills"], "Eumundi": ["🧺", "Poznata tržnica", "Famous markets"], "Noosa Heads": ["🌴", "Plaža i koale u nacionalnom parku", "Beach and koalas in the national park"], "Gympie": ["⛏️", "Grad koji je spasilo zlato", "The town gold built"], "Rainbow Beach": ["🌈", "Pijesak u mnogo boja", "Sand in many colours"], "Tin Can Bay": ["🐬", "Divlji dupini uz obalu", "Wild dolphins by the shore"], "Maryborough": ["☂️", "Rodno mjesto autorice Mary Poppins", "Birthplace of the author of Mary Poppins"], "Urangan": ["🐋", "Promatranje kitova", "Whale watching"], "Bundaberg Central": ["🥃", "Rum i šećerna trska", "Rum and sugar cane"], "Mon Repos": ["🐢", "Morske kornjače", "Sea turtles"], "Kingaroy": ["🥜", "Grad kikirikija", "The peanut town"], "Warwick": ["🌹", "Ruže i rodeo", "Roses and rodeo"], "Stanthorpe": ["🍎", "Jabuke i vino", "Apples and wine"], "Goondiwindi": ["🐎", "Slavni konj Gunsynd", "Gunsynd the famous racehorse"], "Agnes Water": ["🏄", "Najsjevernija surferska plaža", "The northernmost surf beach"], "Seventeen Seventy": ["⚓", "Ovdje je pristao James Cook", "James Cook landed here"], "Rockhampton City": ["🐂", "Grad goveda", "The beef capital"], "Yeppoon": ["🏝️", "Vrata otoka Great Keppel", "Gateway to Great Keppel Island"], "Emerald": ["💎", "Polja safira u blizini", "Sapphire fields nearby"], "Mackay": ["🍬", "Šećerna trska", "Sugar cane"], "Eungella": ["🦫", "Divlji kljunaši", "Wild platypus"], "Airlie Beach": ["⛵", "Vrata otočja Whitsunday", "Gateway to the Whitsundays"], "Bowen": ["🥭", "Mango", "Mangoes"], "Ayr": ["🍬", "Šećerna trska", "Sugar cane"], "Townsville City": ["⛰️", "Brdo Castle Hill", "Castle Hill"], "Charters Towers City": ["⛏️", "Stari grad zlata", "Old gold town"], "Tully": ["🌧️", "Jedno od najkišnijih mjesta u Australiji", "One of the wettest places in Australia"], "Mission Beach": ["🏖️", "Divlje ptice kazuari", "Wild cassowaries"], "Innisfail": ["🏛️", "Zgrade u stilu art deco", "Art deco buildings"], "Babinda": ["💧", "Kupanje kod Bouldersa", "Swimming at the Boulders"], "Kuranda": ["🚂", "Vlak kroz prašumu", "A train through the rainforest"], "Mareeba": ["☕", "Kava i rodeo", "Coffee and rodeo"], "Yungaburra": ["🌳", "Golema smokva i kljunaši", "A giant fig tree and platypus"], "Port Douglas": ["🐠", "Plaža i koraljni greben", "Beach and the reef"], "Mossman": ["🌿", "Klanac Mossman", "Mossman Gorge"], "Cape Tribulation": ["🌿", "Gdje prašuma dodiruje greben", "Where the rainforest meets the reef"], "Cooktown": ["⚓", "Cookov brod se ovdje popravljao", "Where Cook repaired his ship"], "Longreach": ["✈️", "Muzej Qantasa", "The Qantas museum"], "Winton": ["🦕", "Tragovi dinosaura", "Dinosaur footprints"], "Hughenden": ["🦕", "Dinosauri", "Dinosaurs"], "Richmond": ["🦕", "Morski fosili", "Marine fossils"], "Mount Isa City": ["⛏️", "Rudnik i rodeo", "Mining and rodeo"], "Barcaldine": ["🌳", "Drvo znanja", "The Tree of Knowledge"], "Charleville": ["🔭", "Zvjezdano nebo", "Starry skies"], "Roma": ["🐂", "Velika stočna tržnica", "Big cattle saleyards"], "Birdsville": ["🏇", "Konjske utrke u pustinji", "Horse races in the desert"], "Karumba": ["🌅", "Zalazak sunca nad morem", "Sunsets over the gulf"], "Normanton": ["🐊", "Golemi krokodil Krys", "Krys, the giant crocodile"]};
 let towns = null, tbox = [];
-const townsOf = S => { if (S.tw) return; S.tw = 1; const ox = OX, oy = OY; load(S.p + 'towns.json').then(t => { const N = t.map(([n, R]) => { const P = R.map(path); let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const p of P) for (const [x, y] of p) { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); } return { n, P, b: [a, b, c, d] }; }); towns = (towns || []).concat(N); }).catch(() => { S.tw = 0; }); };
+const townsOf = S => { if (S.tw) return; S.tw = 1; const ox = OX, oy = OY; load(S.p + 'towns.bin').then(t => { const N = t.map(([n, R]) => { const P = R.map(path); let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const p of P) for (const [x, y] of p) { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); } return { n, P, b: [a, b, c, d] }; }); towns = (towns || []).concat(N); }).catch(() => { S.tw = 0; }); };
 const within = (p, x, y) => { let k = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > y) !== (p[j][1] > y) && x < (p[j][0] - p[i][0]) * (y - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) k = !k; return k; };
 const townAt = (x, y) => towns && towns.find(t => x > t.b[0] && x < t.b[2] && y > t.b[1] && y < t.b[3] && t.P.some(p => within(p, x, y)));
 function welcome(x, y, now) {
@@ -1640,7 +1683,7 @@ function* streetsG(rest) {
   const L = out.sort((a, b) => a[1] - b[1]).slice(0, 7).map(a => a[0]); return L.length ? L : (yield* guessG(rest, true)).slice(0, 4);
 }
 const books = new Map(); let homesOf = { q: null, got: [], p: null };
-function book(i) { let p = books.get(i); books.delete(i); if (!p) { p = bring(i + '.json'); p.catch(() => books.delete(i)); } books.set(i, p); if (books.size > 10) books.delete(books.keys().next().value); return p; }
+function book(i) { let p = books.get(i); books.delete(i); if (!p) { p = bring(i + '.bin'); p.catch(() => books.delete(i)); } books.set(i, p); if (books.size > 10) books.delete(books.keys().next().value); return p; }
 // the house in one street: the same number, a range that holds it, the number with a letter, or else the nearest number
 function house(d, n) {
   const num = parseInt(n.replace(/^LOT /, '')), lot = n.startsWith('LOT'); let k = -1, r = 9, pn = 0, x = 0, y = 0, bx = 0, by = 0, name = '';
@@ -1757,7 +1800,7 @@ function whereAmI() {
   navigator.geolocation.getCurrentPosition(async p => { const { latitude: a, longitude: o, accuracy: c } = p.coords; Z.textContent = a.toFixed(5) + ', ' + o.toFixed(5) + ' (± ' + Math.round(c) + ' m)'; A.textContent = T('Lokacija nije poznata'); try { const [x, y] = toXY(a, o); if (!onMap(x, y)) { A.textContent = 'GPS'; return; } const t = townAt(x, y); if (t) A.textContent = t.n; await ensure(around({ x, y }, 1200)); const q = snap(x, y, true), e = q && E[q.e], n = e && hyp(q.x - x, q.y - y) < 80 + c ? names[e.n] : ''; A.textContent = [n, t && t.n].filter(Boolean).join(', ') || 'GPS'; } catch { } }, () => { A.textContent = T('Uključi lokaciju da vidiš gdje si.'); }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 15000 });
 }
 { let n = 0, t = 0; $('mark').onclick = () => { const now = Date.now(); n = now - t < 1300 ? n + 1 : 1; t = now; if (n < 4) return; n = 0; const hr = lang === 'hr'; $('dlT').textContent = hr ? 'Switch back to English?' : 'Hoćeš hrvatski?'; $('dlN').textContent = hr ? 'No' : 'Ne'; $('dlY').textContent = hr ? 'Yes' : 'Da'; openO('dlg'); $('dlY').onclick = () => { shutO('dlg'); speakIn(hr ? 'en' : 'hr'); }; }; $('dlN').onclick = () => shutO('dlg'); }
-const offList = S => ['t', 'b', 'a'].flatMap(d => [...Array(S[d]).keys()].map(i => d + '/' + i + '.json')).concat(S.p ? ['main', 'search', 'top', 'towns', 'state'].map(n => n + '.json') : []).map(u => new URL(S.p + u, location.href).href);
+const offList = S => ['t', 'b', 'a'].flatMap(d => [...Array(S[d]).keys()].map(i => d + '/' + i + '.bin')).concat(S.p ? ['main', 'search', 'top', 'towns', 'state'].map(n => n + '.bin') : []).map(u => new URL(S.p + u, location.href).href);
 let getting = null;
 async function offState(msg, only) {
   const box = $('offL'); let a; try { a = await auAt; } catch { return; } if (!box.children.length) for (const S of a.regs) { const d = document.createElement('div'); d.className = 'offS'; d.dataset.k = S.k; d.innerHTML = '<div class="row"><span><b></b><small></small></span><button class="pill" hidden></button></div><div class="offP" hidden><i></i></div>'; d.querySelector('b').textContent = S.n; box.append(d); }
@@ -1828,7 +1871,7 @@ const ro = new ResizeObserver(() => { vw = cv.clientWidth; vh = cv.clientHeight;
 (async () => {
   try {
     let l = null; try { l = JSON.parse(localStorage.getItem('left-from2')); } catch { } AU = await auAt; let S = AU.regs[0]; if (l && l.la) { const [x, y] = toXY(l.la, l.lo), X = x * 2, Y = y * 2; let z = 1e9; for (const R of AU.regs) for (const t of R.tiles) if (X >= t[0] && Y >= t[1] && X < t[0] + t[2] && Y < t[1] + t[2] && t[2] < z) z = t[2], S = R; if (hyp(x, y) > 2e5) zeroAt(x, y); }
-    build(...await Promise.all([load(S.p + 'state.json'), S.p ? coastAt.get() : null]), S);
+    build(...await Promise.all([load(S.p + 'state.bin'), S.p ? coastAt.get() : null]), S);
   } catch (e) { $('load').textContent = T('Karta se nije učitala. Osvježi stranicu.'); console.error(e); return; }
   const P = n => { const o = idx.find(o => o.n === n); return { n: o.n, x: o.x, y: o.y }; };
   const QK = [['wave', 'Surfers Paradise (centar)', 'Surfers Paradise', 'Centar i plaža'], ['palm', 'Plaža Burleigh Heads', 'Burleigh Heads', 'Plaža'], ['bag', 'Pacific Fair (Broadbeach)', 'Pacific Fair', 'Trgovački centar'], ['plane', 'Zračna luka Gold Coast (OOL)', 'Zračna luka', 'Coolangatta']];
